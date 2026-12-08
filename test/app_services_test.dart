@@ -72,7 +72,6 @@ void main() {
       expect(submitted?['balance'], 600);
     },
   );
-
   test('city client sends requests to unlock Gloria themes', () async {
     http.Request? submitted;
     final client = CityClient(

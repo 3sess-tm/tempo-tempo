@@ -112,6 +112,17 @@ Die Wallet-Migration ergänzt das verfügbare Guthaben aus dem Gesamtverdienst a
 - `public/data/shop.json`: kaufbare Radpakete und Skin-Paletten
 - `public/data/nouns.json`: Substantive mit vollständigen Kasus- und Numerusformen
 
+Im Reiter **Städte** kaufen angemeldete Spieler Baumaterial mit Assen und investieren es auf einer interaktiven Karte. Stadtinvestitionen werden direkt vom serverseitig gespeicherten verfügbaren Guthaben abgezogen. Die Haus-Silhouetten füllen sich entsprechend dem Ausbau. 20 Materialien (80 Asse) ergeben ein Haus. Fertige Häuser geben je 1 Gloria; freigeschaltete Wahrzeichen kosten bei Fertigstellung zusätzlich 5 Gloria. Häuser erzeugen je 1 As Steuer pro Stunde, solange die Seite sichtbar geöffnet ist. Die Windows-Desktop-App verbindet sich für Rangliste und Städte mit dem veröffentlichten Backend unter `tempo-tempo.cozmo-city.com`; im Web bleibt die API auf derselben Domain.
+
+Die Stadtreise führt durch **Rom**, **Trier** und **Verona**. Nach Fertigstellung aller fünf Wahrzeichen einer Stadt wird automatisch die nächste freigeschaltet; das letzte Wahrzeichen wird jeweils erst ab 80 Häusern freigeschaltet. Gloria und die steuerfinanzierten Asse sind städteübergreifend, Baufortschritt und Wohnviertel bleiben je Stadt getrennt. Bestehende römische Bauplätze und Gloria bleiben erhalten.
+
+Der Shop bietet drei zusätzliche Verb-Räder und drei kaufbare Skins. Käufe und Ausrüstung werden lokal im Browser gespeichert und sind nicht zwischen Geräten synchronisiert. Bei der Rangliste meldet „Mitmachen“ mit Klassencode und Spitzname am vorhandenen Konto an oder legt ein neues an. Gesamtverdienst und verfügbares Guthaben werden separat synchronisiert; eine erneute Anmeldung lädt das gespeicherte Guthaben. Die Rangliste zeigt zusätzlich den insgesamt investierten Stadtfortschritt in Materialien.
+
+Das Layout passt sich kleinen Bildschirmen an: Die Drehscheibe lässt sich einklappen. Ein automatischer Dunkelmodus folgt der Systemeinstellung; Vollbild und Drucken verwenden die Browserfunktionen.
+
+Die Spielbereiche sind auch direkt verlinkbar: `#practice`, `#identify`, `#my-verbs`, `#shop`, `#rome`, `#leaderboard` und `#help`. Browser-Zurück und -Vorwärts wechseln zwischen den zuletzt geöffneten Bereichen.
+
+Über die Wortart-Auswahl gibt es zwei Übungsarten für Substantive: deutsche Vorgaben ins Lateinische übertragen sowie eine lateinische Form nach Substantiv, Kasus und Numerus bestimmen. Das Substantivrad zeigt die fünf Deklinationsklassen mit ausgewählten Formen aller fünf Deklinationen; der Genitiv Singular und das Genus gehören jeweils zum Lemma. Die Formen sind im Katalog vollständig hinterlegt, damit auch Neutra, i-Stämme und besondere Vokativformen nicht durch pauschale Endungsregeln verfälscht werden.
 ## Qualitätssicherung
 
 ```sh
