@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tempo_tempo/app_services.dart';
 import 'package:tempo_tempo/app_state.dart';
+import 'package:tempo_tempo/game_data.dart';
 import 'package:tempo_tempo/main.dart';
 import 'package:tempo_tempo/wheel_widget.dart';
 

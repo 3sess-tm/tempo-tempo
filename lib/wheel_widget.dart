@@ -344,6 +344,7 @@ class _FormRow extends StatelessWidget {
 
 class LatinFormText extends StatelessWidget {
   const LatinFormText({
+    super.key,
     required this.form,
     this.style,
     this.textAlign = TextAlign.center,

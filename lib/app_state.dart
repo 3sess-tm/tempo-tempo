@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show HSLColor;
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:material_ui/material_ui.dart' show HSLColor;
 
 import 'app_services.dart';
 import 'game_data.dart';
@@ -216,9 +215,10 @@ class AppState extends ChangeNotifier {
         .withSaturation(saturation)
         .withLightness(lightness)
         .toColor();
-    return '#${vivid.red.toRadixString(16).padLeft(2, '0')}'
-        '${vivid.green.toRadixString(16).padLeft(2, '0')}'
-        '${vivid.blue.toRadixString(16).padLeft(2, '0')}';
+    final rgb = vivid.toARGB32();
+    return '#${((rgb >> 16) & 0xFF).toRadixString(16).padLeft(2, '0')}'
+        '${((rgb >> 8) & 0xFF).toRadixString(16).padLeft(2, '0')}'
+        '${(rgb & 0xFF).toRadixString(16).padLeft(2, '0')}';
   }
 
   Future<void> initialize() async {
