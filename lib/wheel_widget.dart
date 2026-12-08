@@ -58,6 +58,9 @@ class _WheelWidgetState extends State<WheelWidget> {
                           _lastAngle = angle;
                           state.rotateRing(ring, delta);
                         }
+                        ..onTap = (ring, point) {
+                          _selectSegmentAt(state, ring, point, size);
+                        }
                         ..onEnd = (ring) {
                           _lastAngle = null;
                           state.finishRotation(ring);
@@ -99,17 +102,37 @@ class _WheelWidgetState extends State<WheelWidget> {
 
   double _angle(Offset point, Offset center) =>
       math.atan2(point.dx - center.dx, center.dy - point.dy) * 180 / math.pi;
+
+  void _selectSegmentAt(
+    AppState state,
+    String ring,
+    Offset point,
+    double size,
+  ) {
+    final center = Offset(size / 2, size / 2);
+    final angle = _angle(point, center);
+    final rotation = ring == 'A' ? state.outerRotation : state.innerRotation;
+    final count = ring == 'A'
+        ? state.data.tenses.length
+        : state.data.verbs.length;
+    final step = 360 / count;
+    final index = ((angle - rotation) / step).round() % count;
+    state.selectWheelSegment(ring, (index + count) % count);
+  }
 }
 
 class _WheelRingGestureRecognizer extends OneSequenceGestureRecognizer {
   double wheelSize = 0;
   void Function(String ring, Offset point)? onStart;
   void Function(String ring, Offset point)? onUpdate;
+  void Function(String ring, Offset point)? onTap;
   void Function(String ring)? onEnd;
   void Function(String ring)? onCancel;
 
   int? _activePointer;
   String? _activeRing;
+  Offset? _startPosition;
+  bool _didMove = false;
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
@@ -120,6 +143,8 @@ class _WheelRingGestureRecognizer extends OneSequenceGestureRecognizer {
 
     _activePointer = event.pointer;
     _activeRing = radius > 78 ? 'A' : 'B';
+    _startPosition = event.localPosition;
+    _didMove = false;
     super.addAllowedPointer(event);
     resolve(GestureDisposition.accepted);
     onStart?.call(_activeRing!, event.localPosition);
@@ -129,6 +154,12 @@ class _WheelRingGestureRecognizer extends OneSequenceGestureRecognizer {
   void handleEvent(PointerEvent event) {
     if (event.pointer != _activePointer) return;
     if (event is PointerMoveEvent) {
+      if (!_didMove) {
+        if ((event.localPosition - _startPosition!).distance <= kTouchSlop) {
+          return;
+        }
+        _didMove = true;
+      }
       final ring = _activeRing;
       if (ring != null) onUpdate?.call(ring, event.localPosition);
     } else if (event is PointerUpEvent) {
@@ -140,9 +171,15 @@ class _WheelRingGestureRecognizer extends OneSequenceGestureRecognizer {
 
   void _finish(int pointer, {required bool cancelled}) {
     final ring = _activeRing;
+    final start = _startPosition;
+    final wasTap = !cancelled && !_didMove;
     _activePointer = null;
     _activeRing = null;
-    if (ring != null) {
+    _startPosition = null;
+    _didMove = false;
+    if (ring != null && wasTap && start != null) {
+      onTap?.call(ring, start);
+    } else if (ring != null) {
       if (cancelled) {
         onCancel?.call(ring);
       } else {
@@ -262,25 +299,35 @@ class _FormRow extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               SizedBox(
-                width: 43,
+                width: 58,
                 child: Text(
                   state.data.persons[form.person],
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
                   textAlign: TextAlign.end,
-                  style: Theme.of(context).textTheme.labelSmall,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
               Flexible(
-                child: Text(
-                  revealed ? form.form : '••••••',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontFamily: 'serif',
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                child: revealed
+                    ? LatinFormText(
+                        form: form,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontFamily: 'serif',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    : Text(
+                        '••••••',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
               ),
               if (state.rightForm == form)
                 const Padding(
@@ -291,6 +338,45 @@ class _FormRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class LatinFormText extends StatelessWidget {
+  const LatinFormText({
+    required this.form,
+    this.style,
+    this.textAlign = TextAlign.center,
+  });
+
+  final VerbForm form;
+  final TextStyle? style;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Text.rich(
+      TextSpan(
+        children: form.segments.map((segment) {
+          final color = switch (segment.kind) {
+            'B' => colors.tertiary,
+            'T' => colors.primary,
+            'E' => colors.error,
+            'P' => colors.secondary,
+            'H' => colors.onSurfaceVariant,
+            _ => colors.onSurface,
+          };
+          return TextSpan(
+            text: segment.text,
+            style: TextStyle(color: color),
+          );
+        }).toList(),
+      ),
+      textAlign: textAlign,
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
@@ -332,7 +418,7 @@ class WheelPainter extends CustomPainter {
     for (var index = 0; index < data.tenses.length; index++) {
       final selected = _mod(index - selectedTense, data.tenses.length);
       final start = index * outerStep + rotationA - outerStep / 2;
-      final fill = data.isNoun || index < 3 ? a : b;
+      final fill = data.isDeclension || index < 3 ? a : b;
       _sector(canvas, center, 78 * unit, 99 * unit, start, outerStep, fill);
       final angle = index * outerStep + rotationA;
       _drawLabel(

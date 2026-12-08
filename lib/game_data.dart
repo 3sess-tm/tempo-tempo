@@ -97,6 +97,7 @@ class GameData {
     required this.forms,
     this.nouns = const [],
     this.isNoun = false,
+    this.isRelativePronoun = false,
     this.isCustom = false,
   });
 
@@ -110,7 +111,9 @@ class GameData {
   final List<VerbForm> forms;
   final List<NounEntry> nouns;
   final bool isNoun;
+  final bool isRelativePronoun;
   final bool isCustom;
+  bool get isDeclension => isNoun || isRelativePronoun;
 
   factory GameData.fromJson(Map<String, Object?> json) {
     final forms = (json['forms'] as List<Object?>)
@@ -177,6 +180,53 @@ class GameData {
       forms: forms,
       nouns: nouns,
       isNoun: true,
+    );
+  }
+
+  factory GameData.fromRelativePronounJson(Map<String, Object?> json) {
+    final words = (json['words'] as List<Object?>)
+        .map((word) => word as Map<String, Object?>)
+        .toList();
+    final cases = (json['cases'] as List<Object?>).cast<String>();
+    final numbers = (json['numbers'] as List<Object?>).cast<String>();
+    final forms = <VerbForm>[];
+
+    for (var word = 0; word < words.length; word++) {
+      final wordForms = (words[word]['forms'] as List<Object?>)
+          .map((row) => (row as List<Object?>).cast<String>())
+          .toList();
+      final german = (words[word]['german'] as List<Object?>)
+          .map((row) => (row as List<Object?>).cast<String>())
+          .toList();
+      for (var number = 0; number < numbers.length; number++) {
+        for (var grammaticalCase = 0;
+            grammaticalCase < cases.length;
+            grammaticalCase++) {
+          final form = wordForms[number][grammaticalCase];
+          forms.add(
+            VerbForm(
+              form: form,
+              verb: word,
+              tense: grammaticalCase,
+              person: number,
+              segments: [FormSegment(form, 'S')],
+              german: german[number][grammaticalCase],
+            ),
+          );
+        }
+      }
+    }
+
+    return GameData(
+      verbs: words.map((word) => word['label'] as String).toList(),
+      conjugations: List.filled(words.length, 'Relativpronomen'),
+      stems: const [],
+      futureMnemonics: const [],
+      perfectNotes: const [],
+      tenses: cases,
+      persons: numbers,
+      forms: forms,
+      isRelativePronoun: true,
     );
   }
 
@@ -271,6 +321,7 @@ class SkinPackage {
     required this.description,
     required this.price,
     required this.palette,
+    this.gloriaPrice = 0,
   });
 
   final String id;
@@ -278,6 +329,7 @@ class SkinPackage {
   final String description;
   final int price;
   final Map<String, String> palette;
+  final int gloriaPrice;
 }
 
 class GameCatalog {
@@ -324,13 +376,19 @@ class GameCatalog {
             name: item['name'] as String,
             description: item['description'] as String,
             price: item['price'] as int,
-            data: GameData.fromCustomVerbs(
-              (item['verbs'] as List<Object?>)
-                  .map(
-                    (verb) => CustomVerb.fromJson(verb as Map<String, Object?>),
+            data: item['data'] is Map<String, Object?>
+                ? GameData.fromRelativePronounJson(
+                    item['data'] as Map<String, Object?>,
                   )
-                  .toList(),
-            ),
+                : GameData.fromCustomVerbs(
+                    (item['verbs'] as List<Object?>)
+                        .map(
+                          (verb) => CustomVerb.fromJson(
+                            verb as Map<String, Object?>,
+                          ),
+                        )
+                        .toList(),
+                  ),
           ),
         )
         .toList();
@@ -342,6 +400,7 @@ class GameCatalog {
             name: item['name'] as String,
             description: item['description'] as String,
             price: item['price'] as int,
+            gloriaPrice: item['gloriaPrice'] as int? ?? 0,
             palette: (item['palette'] as Map<String, Object?>).map(
               (key, value) => MapEntry(key, value as String),
             ),

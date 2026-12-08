@@ -1,7 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tempo_tempo/app_services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tempo_tempo/app_services.dart';
+import 'package:tempo_tempo/app_state.dart';
 import 'package:tempo_tempo/main.dart';
 import 'package:tempo_tempo/wheel_widget.dart';
 
@@ -23,6 +26,16 @@ void main() {
 
     expect(find.text('tempo, tempo'), findsOneWidget);
     expect(find.text('Deutsch → Latein'), findsOneWidget);
+    await tester.tap(find.byTooltip('Navigation öffnen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Üben'), findsOneWidget);
+    final wheelPrompt = find.text('Gesucht für diese Runde');
+    final wheelWidgetFinder = find.byKey(const ValueKey('wheel-widget'));
+    expect(wheelPrompt, findsOneWidget);
+    expect(
+      tester.getTopLeft(wheelPrompt).dy,
+      lessThan(tester.getTopLeft(wheelWidgetFinder).dy),
+    );
     await tester.ensureVisible(find.text('Bestimmen'));
     await tester.tap(find.text('Bestimmen'));
     await tester.pump();
@@ -96,21 +109,55 @@ void main() {
     await tester.pump();
 
     expect(find.text('Rom'), findsWidgets);
+    expect(find.text('Material kaufen und einsetzen'), findsOneWidget);
+    expect(
+      find.text(
+        'Wähle zuerst einen Bauplatz auf der Karte oder in der Liste weiter unten.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Bauplatz fehlt'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Material kaufen und einsetzen')).dy,
+      lessThan(tester.getTopLeft(find.text('Stadtplan')).dy),
+    );
     expect(find.text('Stadtplan'), findsOneWidget);
     expect(find.text('Vicus Tiber'), findsOneWidget);
     expect(find.text('Forum Romanum'), findsOneWidget);
+    final romeMap = find.byKey(const ValueKey('map-surface-rome'));
+    final forumMarker = find.byKey(
+      const ValueKey('map-site-rome-forum'),
+    );
+    expect(forumMarker, findsOneWidget);
+    final romeForumY =
+        (tester.getCenter(forumMarker).dy - tester.getTopLeft(romeMap).dy) /
+        tester.getRect(romeMap).height;
+
     final trier = find.text('Trier');
     await tester.ensureVisible(trier);
     await tester.tap(trier);
     await tester.pump();
     expect(find.text('Augusta Treverorum'), findsWidgets);
     expect(find.text('Porta Nigra'), findsOneWidget);
+    final trierMap = find.byKey(const ValueKey('map-surface-trier'));
+    final portaMarker = find.byKey(
+      const ValueKey('map-site-trier-porta-nigra'),
+    );
+    expect(portaMarker, findsOneWidget);
+    final trierPortaY =
+        (tester.getCenter(portaMarker).dy - tester.getTopLeft(trierMap).dy) /
+        tester.getRect(trierMap).height;
+    expect((romeForumY - trierPortaY).abs(), greaterThan(.03));
 
     final verona = find.text('Verona');
     await tester.ensureVisible(verona);
     await tester.tap(verona);
     await tester.pump();
     expect(find.text('Augusta Treverorum'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey('map-site-verona-arena')),
+      findsOneWidget,
+    );
 
     state.updateTab('downloads');
     await tester.pump();
@@ -118,9 +165,99 @@ void main() {
     expect(find.text('Android'), findsOneWidget);
     expect(find.text('Windows'), findsOneWidget);
     expect(find.text('iOS Simulator'), findsOneWidget);
+    for (final footerLink in ['Impressum', 'Kontakt', 'GitHub']) {
+      final link = find.text(footerLink);
+      await tester.ensureVisible(link);
+      expect(link, findsOneWidget);
+    }
 
     final layoutError = tester.takeException();
     expect(layoutError, isNull);
+  });
+
+  testWidgets('tapping wheel segments selects them under the pointer', (
+    tester,
+  ) async {
+    final state = AppState(
+      leaderboard: LeaderboardClient(),
+      city: CityClient(),
+    );
+    addTearDown(state.dispose);
+    state.catalog = await GameCatalog.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 360,
+              child: WheelWidget(
+                key: const ValueKey('tap-wheel'),
+                state: state,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final wheel = tester.getRect(find.byKey(const ValueKey('tap-wheel')));
+    final center = wheel.center;
+
+    const verbIndex = 2;
+    final verbStep = 360 / state.data.verbs.length;
+    final verbAngle = verbStep * verbIndex * math.pi / 180;
+    await tester.tapAt(
+      Offset(
+        center.dx + wheel.width * .3375 * math.sin(verbAngle),
+        center.dy - wheel.height * .3375 * math.cos(verbAngle),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(state.selectedVerb, verbIndex);
+    expect(state.innerRotation, closeTo(-verbStep * verbIndex, .001));
+
+    const tenseIndex = 2;
+    final tenseStep = 360 / state.data.tenses.length;
+    final tenseAngle = tenseStep * tenseIndex * math.pi / 180;
+    await tester.tapAt(
+      Offset(
+        center.dx + wheel.width * .4425 * math.sin(tenseAngle),
+        center.dy - wheel.height * .4425 * math.cos(tenseAngle),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(state.selectedTense, tenseIndex);
+    expect(state.outerRotation, closeTo(-60 * tenseIndex, .001));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('noun wheel keeps Singular on one line', (tester) async {
+    final state = AppState(
+      leaderboard: LeaderboardClient(),
+      city: CityClient(),
+    );
+    addTearDown(state.dispose);
+    state.catalog = await GameCatalog.load();
+    state.isNounMode = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 280,
+            height: 280,
+            child: WheelWidget(state: state),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final singular = tester.widget<Text>(find.text('Singular'));
+    expect(singular.maxLines, 1);
+    expect(singular.softWrap, isFalse);
+    expect(tester.takeException(), isNull);
   });
 }
 

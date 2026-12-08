@@ -1,13 +1,44 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show HSLColor;
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'app_services.dart';
 import 'game_data.dart';
+
+class CoinBreakdown {
+  const CoinBreakdown({
+    required this.aurei,
+    required this.denarii,
+    required this.sestertii,
+    required this.asses,
+  });
+
+  factory CoinBreakdown.fromAsses(int asses) {
+    var remainder = asses;
+    final aurei = remainder ~/ 400;
+    remainder %= 400;
+    final denarii = remainder ~/ 16;
+    remainder %= 16;
+    final sestertii = remainder ~/ 4;
+    return CoinBreakdown(
+      aurei: aurei,
+      denarii: denarii,
+      sestertii: sestertii,
+      asses: remainder % 4,
+    );
+  }
+
+  final int aurei;
+  final int denarii;
+  final int sestertii;
+  final int asses;
+}
 
 class AppState extends ChangeNotifier {
   static const _coinKey = 'drehscheibe-asse';
@@ -80,6 +111,7 @@ class AppState extends ChangeNotifier {
   int streak = 0;
   int bestStreak = 0;
   int dailyCount = 0;
+  int practiceRound = 0;
   bool dailyGoalReached = false;
   String statsDay = '';
   int correctCount = 0;
@@ -99,6 +131,7 @@ class AppState extends ChangeNotifier {
   Timer? _scoreTimer;
   int _cityRequestId = 0;
   bool _cityTimerVisible = false;
+  Timer? _nextPracticeTimer;
 
   GameData get data {
     final loadedCatalog = catalog;
@@ -142,8 +175,51 @@ class AppState extends ChangeNotifier {
         .name;
   }
 
-  Map<String, String> get activePalette =>
-      catalog!.skins.firstWhere((skin) => skin.id == activeSkinId).palette;
+  Map<String, String> get activePalette {
+    final palette = catalog!.skins
+        .firstWhere((skin) => skin.id == activeSkinId)
+        .palette;
+    return {
+      ...palette,
+      'paper': _vividColor(palette['inner']!, saturation: .18, lightness: .96),
+      'present': _vividColor(
+        palette['present']!,
+        saturation: .72,
+        lightness: .82,
+      ),
+      'perfect': _vividColor(
+        palette['perfect']!,
+        saturation: .78,
+        lightness: .80,
+      ),
+      'rim': _vividColor(palette['rim']!, saturation: .7, lightness: .56),
+      'ringEven': _vividColor(
+        palette['ringEven']!,
+        saturation: .7,
+        lightness: .84,
+      ),
+      'ringOdd': _vividColor(
+        palette['ringOdd']!,
+        saturation: .72,
+        lightness: .76,
+      ),
+    };
+  }
+
+  String _vividColor(
+    String value, {
+    required double saturation,
+    required double lightness,
+  }) {
+    final color = Color(int.parse(value.substring(1), radix: 16) | 0xFF000000);
+    final vivid = HSLColor.fromColor(color)
+        .withSaturation(saturation)
+        .withLightness(lightness)
+        .toColor();
+    return '#${vivid.red.toRadixString(16).padLeft(2, '0')}'
+        '${vivid.green.toRadixString(16).padLeft(2, '0')}'
+        '${vivid.blue.toRadixString(16).padLeft(2, '0')}';
+  }
 
   Future<void> initialize() async {
     try {
@@ -334,6 +410,9 @@ class AppState extends ChangeNotifier {
   }
 
   void _refreshForm() {
+    practiceRound++;
+    _nextPracticeTimer?.cancel();
+    _nextPracticeTimer = null;
     final allForms = data.forms;
     var pool = selectedTenses.isEmpty
         ? allForms
@@ -418,10 +497,10 @@ class AppState extends ChangeNotifier {
           inputValue.trim().toLowerCase() == hit.form ||
           hit.alternatives.contains(inputValue.trim().toLowerCase());
       final rewardValue = isAlternative
-          ? (preciselyTyped && !practicePeeked ? 4 : 2)
+          ? 5
           : preciselyTyped && !practicePeeked
-          ? 4
-          : 2;
+          ? 8
+          : 6;
       _practiceSuccess(
         hit,
         rewardValue,
@@ -443,6 +522,7 @@ class AppState extends ChangeNotifier {
       final lost = min(_maxTries, purse);
       purse -= lost;
       unawaited(_save(_coinKey, '$purse'));
+      _markLeaderboardDirty();
       _showPracticeSolution(
         goals.first,
         'Auch der $_maxTries. Versuch war falsch. '
@@ -488,6 +568,10 @@ class AppState extends ChangeNotifier {
     rightForm = form;
     revealed.add(form.person);
     unawaited(_speak(form.form));
+    _nextPracticeTimer = Timer(const Duration(milliseconds: 1800), () {
+      _nextPracticeTimer = null;
+      newPractice();
+    });
   }
 
   void _showPracticeSolution(VerbForm form, String prefix) {
@@ -546,7 +630,7 @@ class AppState extends ChangeNotifier {
         .where((item) => item.person == person)
         .firstOrNull;
     if (form == null) return;
-    final isCorrect = data.isNoun
+    final isCorrect = data.isDeclension
         ? form.verb == task.verb &&
               form.tense == task.tense &&
               form.person == task.person
@@ -612,6 +696,7 @@ class AppState extends ChangeNotifier {
       final lost = min(_maxTries, purse);
       purse -= lost;
       unawaited(_save(_coinKey, '$purse'));
+      _markLeaderboardDirty();
       _onWrong(question);
       identificationDone = true;
       setWheel(solution.verb, solution.tense, solution.person);
@@ -647,7 +732,7 @@ class AppState extends ChangeNotifier {
   }
 
   List<VerbForm> _taskForms(VerbForm target) => data.forms.where((form) {
-    if (data.isNoun) {
+    if (data.isDeclension) {
       return form.verb == target.verb &&
           form.tense == target.tense &&
           form.person == target.person;
@@ -657,17 +742,18 @@ class AppState extends ChangeNotifier {
 
   String _wrongTip(VerbForm? other, VerbForm target) {
     if (other == null) return '';
-    if (data.isNoun) {
+    if (data.isDeclension) {
+      final label = data.isNoun ? 'Substantiv' : 'Relativpronomen';
       if (other.verb == target.verb && other.tense == target.tense) {
-        return 'Substantiv und Kasus stimmen, aber der Numerus nicht.';
+        return '$label und Kasus stimmen, aber der Numerus nicht.';
       }
       if (other.verb == target.verb && other.person == target.person) {
-        return 'Substantiv und Numerus stimmen, aber der Kasus nicht.';
+        return '$label und Numerus stimmen, aber der Kasus nicht.';
       }
       if (other.verb == target.verb) {
-        return 'Das Substantiv stimmt, prüfe Kasus und Numerus.';
+        return 'Das $label stimmt, prüfe Kasus und Numerus.';
       }
-      return 'Das eingestellte Substantiv passt nicht.';
+      return "Das eingestellte $label passt nicht.";
     }
     if (other.verb == target.verb && other.tense == target.tense) {
       return 'Tempus stimmt – aber die Person noch nicht.';
@@ -685,6 +771,10 @@ class AppState extends ChangeNotifier {
           '${noun.declension}. Gesucht: ${data.tenses[form.tense]}, '
           '${data.persons[form.person]}.';
     }
+    if (data.isRelativePronoun) {
+      return 'Relativpronomen: ${data.verbs[form.verb]}. Gesucht: '
+          '${data.tenses[form.tense]}, ${data.persons[form.person]}.';
+    }
     final stem = data.stems.length > form.verb ? data.stems[form.verb] : '';
     final ending = form.tense == 3
         ? 'Perfektendungen: -ī, -istī, -it, -imus, -istis, -ērunt.'
@@ -693,7 +783,7 @@ class AppState extends ChangeNotifier {
   }
 
   String _tenseHint(VerbForm form) {
-    if (data.isNoun) {
+    if (data.isDeclension) {
       return 'Gesucht ist ${data.tenses[form.tense]} ${data.persons[form.person]}.';
     }
     final markers = form.segments
@@ -752,6 +842,7 @@ class AppState extends ChangeNotifier {
   Future<void> emptyPurse() async {
     purse = 0;
     await _save(_coinKey, '0');
+    _markLeaderboardDirty();
     notifyListeners();
   }
 
@@ -761,6 +852,11 @@ class AppState extends ChangeNotifier {
     } else {
       innerRotation += delta;
     }
+    _syncWheelDisplay();
+    wheelChanges.notifyListeners();
+  }
+
+  void _syncWheelDisplay() {
     final key = '$selectedVerb-$selectedTense';
     if (key != _displayKey) {
       _displayKey = key;
@@ -773,7 +869,26 @@ class AppState extends ChangeNotifier {
         selectedPerson = rightForm!.person;
       }
     }
+  }
+
+  void selectWheelSegment(String ring, int index) {
+    if (ring != 'A' && ring != 'B') return;
+    final count = ring == 'A' ? data.tenses.length : data.verbs.length;
+    if (index < 0 || index >= count) return;
+
+    if (ring == 'A') {
+      final target = -60.0 * index;
+      if (outerRotation == target) return;
+      outerRotation = target;
+    } else {
+      final target = -360 / count * index;
+      if (innerRotation == target) return;
+      innerRotation = target;
+    }
+
+    _syncWheelDisplay();
     wheelChanges.notifyListeners();
+    notifyListeners();
   }
 
   void finishRotation(String ring) {
@@ -881,6 +996,7 @@ class AppState extends ChangeNotifier {
     purse -= wheel.price;
     ownedWheels.add(id);
     await _save(_coinKey, '$purse');
+    _markLeaderboardDirty();
     await _saveShop();
     shopStatus = '${wheel.name} freigeschaltet.';
     notifyListeners();
@@ -892,16 +1008,38 @@ class AppState extends ChangeNotifier {
       await activateSkin(id);
       return;
     }
-    if (purse < skin.price) {
+    if (skin.gloriaPrice > 0) {
+      if (accountId.isEmpty || activeBoard.isEmpty) {
+        shopStatus = 'Melde dich in der Rangliste an, um Gloria einzusetzen.';
+        notifyListeners();
+        return;
+      }
+      try {
+        cityState = await _city.unlockTheme(
+          board: activeBoard,
+          id: accountId,
+          theme: id,
+        );
+      } on ApiException catch (error) {
+        shopStatus = error.message;
+        notifyListeners();
+        return;
+      }
+    } else if (purse < skin.price) {
       shopStatus = 'Dafür fehlen noch ${skin.price - purse} Asse.';
       notifyListeners();
       return;
     }
-    purse -= skin.price;
+    if (skin.gloriaPrice == 0) purse -= skin.price;
     ownedSkins.add(id);
-    await _save(_coinKey, '$purse');
+    if (skin.gloriaPrice == 0) {
+      await _save(_coinKey, '$purse');
+      _markLeaderboardDirty();
+    }
     await _saveShop();
-    shopStatus = '${skin.name} freigeschaltet.';
+    shopStatus = skin.gloriaPrice > 0
+        ? '${skin.name} mit ${skin.gloriaPrice} Gloria freigeschaltet.'
+        : '${skin.name} freigeschaltet.';
     notifyListeners();
   }
 
@@ -991,29 +1129,37 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final account = await _leaderboard.findAccount(cleanBoard, cleanName);
-      activeAccountName = cleanName;
-      activeBoard = cleanBoard;
       if (account != null) {
+        activeAccountName = cleanName;
+        activeBoard = cleanBoard;
         accountId = account.id;
         _restoreSelectedCity();
         activeAccountName = account.name;
         earned = account.score;
-        purse = account.score;
+        purse = account.balance;
         await _save(_coinKey, '$purse');
         await _save(_earnedKey, '$earned');
         await _saveLeaderboardConfig();
         leaderboardStatus = 'Willkommen zurück! Dein Guthaben wurde geladen.';
       } else {
-        accountId = createAccountId();
-        _restoreSelectedCity();
-        await _saveLeaderboardConfig();
+        final newAccountId = createAccountId();
         await _leaderboard.saveScore(
-          board: activeBoard,
-          id: accountId,
-          name: activeAccountName,
-          score: earned,
+          board: cleanBoard,
+          id: newAccountId,
+          name: cleanName,
+          score: 0,
+          balance: 0,
         );
-        leaderboardStatus = 'Konto angelegt – dein Guthaben wurde gespeichert.';
+        activeAccountName = cleanName;
+        activeBoard = cleanBoard;
+        accountId = newAccountId;
+        earned = 0;
+        purse = 0;
+        _restoreSelectedCity();
+        await _save(_earnedKey, '0');
+        await _save(_coinKey, '0');
+        await _saveLeaderboardConfig();
+        leaderboardStatus = 'Konto angelegt – dein Stand beginnt bei 0.';
       }
       await loadLeaderboard();
       await loadCity();
@@ -1080,6 +1226,7 @@ class AppState extends ChangeNotifier {
         id: accountId,
         name: activeAccountName,
         score: earned,
+        balance: purse,
       );
     } on ApiException catch (error) {
       leaderboardStatus = error.message;
@@ -1103,6 +1250,16 @@ class AppState extends ChangeNotifier {
       final loaded = await _city.load(activeBoard, accountId);
       if (requestId != _cityRequestId) return;
       cityState = loaded;
+      final pendingEarned = max(0, earned - loaded.earned);
+      earned = max(earned, loaded.earned);
+      purse = min(purse, loaded.balance + pendingEarned);
+      await _save(_coinKey, '$purse');
+      await _save(_earnedKey, '$earned');
+      try {
+        await flushScore();
+      } on ApiException catch (error) {
+        leaderboardStatus = error.message;
+      }
       if (!loaded.unlockedCities.contains(selectedCity)) {
         selectedCity = loaded.unlockedCities.last;
         selectedSite = '';
@@ -1159,7 +1316,7 @@ class AppState extends ChangeNotifier {
         materials: materials,
       );
       final cityAfter = cityState!.city(cityId)!;
-      purse -= cost;
+      purse = cityState!.balance;
       await _save(_coinKey, '$purse');
       final built = cityState!.houses(cityId) - previousHouses;
       String? nextCity;
@@ -1440,6 +1597,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _scoreTimer?.cancel();
+    _nextPracticeTimer?.cancel();
     wheelChanges.dispose();
     super.dispose();
   }

@@ -9,8 +9,14 @@ void main() {
     final catalog = await GameCatalog.load();
 
     expect(catalog.starter.forms, hasLength(180));
-    expect(catalog.wheels, hasLength(3));
-    expect(catalog.skins, hasLength(10));
+    expect(catalog.wheels, hasLength(4));
+    expect(catalog.wheels.every((wheel) => wheel.price <= 8), isTrue);
+    expect(catalog.skins, hasLength(11));
+    expect(catalog.skins.every((skin) => skin.price <= 5), isTrue);
+    expect(
+      catalog.skins.singleWhere((skin) => skin.id == 'aureum').gloriaPrice,
+      1,
+    );
     expect(catalog.nouns, hasLength(12));
     expect(catalog.nounData.forms, hasLength(144));
     expect(
@@ -22,6 +28,26 @@ void main() {
     expect(
       catalog.starter.forms.first.segments.map((segment) => segment.kind),
       contains('E'),
+    );
+  });
+
+  test('loads the relative-pronoun wheel with every case and number', () async {
+    final catalog = await GameCatalog.load();
+    final wheel = catalog.wheels.singleWhere(
+      (item) => item.id == 'relative-pronouns',
+    );
+
+    expect(wheel.data.isRelativePronoun, isTrue);
+    expect(wheel.data.isDeclension, isTrue);
+    expect(wheel.data.forms, hasLength(36));
+    expect(
+      wheel.data.forms.singleWhere(
+        (form) =>
+            form.verb == 1 &&
+            form.tense == 1 &&
+            form.person == 1,
+      ).form,
+      'quārum',
     );
   });
 

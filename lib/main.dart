@@ -73,49 +73,90 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'tempo, tempo – fit in Formen',
-    debugShowCheckedModeBanner: false,
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
-    themeMode: ThemeMode.system,
-    home: AnimatedBuilder(
-      animation: _state,
-      builder: (context, _) {
-        if (!_state.initialized) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (_state.loadError != null) {
-          return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(_state.loadError!),
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _state,
+    builder: (context, _) => MaterialApp(
+      title: 'tempo, tempo – fit in Formen',
+      debugShowCheckedModeBanner: false,
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      themeMode: ThemeMode.system,
+      home: !_state.initialized
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : _state.loadError != null
+          ? Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(_state.loadError!),
+                ),
               ),
-            ),
-          );
-        }
-        return TempoHome(state: _state);
-      },
+            )
+          : TempoHome(state: _state),
     ),
   );
 
   ThemeData _theme(Brightness brightness) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF9E3F2E),
-      brightness: brightness,
-      surface: brightness == Brightness.light
-          ? const Color(0xFFF6EFE1)
-          : const Color(0xFF211D19),
+    final palette = _state.catalog == null
+        ? const {
+            'inner': '#9E3F2E',
+            'presentInk': '#3D5A35',
+            'perfectInk': '#7D3426',
+          }
+        : _state.activePalette;
+    Color color(String key, Color fallback) {
+      final value = palette[key];
+      if (value == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)) {
+        return fallback;
+      }
+      return Color(int.parse(value.substring(1), radix: 16) | 0xFF000000);
+    }
+
+    Color vivid(String key, double lightness) {
+      final source = color(key, const Color(0xFF9E3F2E));
+      return HSLColor.fromColor(
+        source,
+      ).withSaturation(.84).withLightness(lightness).toColor();
+    }
+
+    final primary = vivid('inner', brightness == Brightness.light ? .39 : .7);
+    final secondary = vivid(
+      'presentInk',
+      brightness == Brightness.light ? .4 : .72,
     );
+    final tertiary = vivid(
+      'perfectInk',
+      brightness == Brightness.light ? .43 : .74,
+    );
+    final hue = HSLColor.fromColor(primary);
+    final background = hue
+        .withSaturation(.32)
+        .withLightness(brightness == Brightness.light ? .96 : .11)
+        .toColor();
+    final surface = hue
+        .withSaturation(.22)
+        .withLightness(brightness == Brightness.light ? .99 : .17)
+        .toColor();
+    final scheme = ColorScheme.fromSeed(
+      seedColor: primary,
+      brightness: brightness,
+      surface: surface,
+    ).copyWith(
+      primary: primary,
+      secondary: secondary,
+      tertiary: tertiary,
+      surface: surface,
+    );
+    final fontFamily = switch (_state.activeSkinId) {
+      'pergament' || 'bronze' || 'lavendel' => 'serif',
+      'mitternacht' || 'waldbeere' || 'schiefer' || 'aureum' => 'monospace',
+      _ => null,
+    };
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
-      scaffoldBackgroundColor: brightness == Brightness.light
-          ? const Color(0xFFEFE6D3)
-          : const Color(0xFF211D19),
+      fontFamily: fontFamily,
+      scaffoldBackgroundColor: background,
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.primary,
@@ -131,6 +172,15 @@ class _TempoAppState extends State<TempoApp> with WidgetsBindingObserver {
         filled: true,
         fillColor: scheme.surfaceContainerHighest.withValues(alpha: .4),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 46),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
       ),
       visualDensity: VisualDensity.adaptivePlatformDensity,
     );
@@ -179,7 +229,15 @@ class _TempoHomeState extends State<TempoHome> {
     final state = widget.state;
     final compact = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
+      drawer: _navigationDrawer(),
       appBar: AppBar(
+        leading: Builder(
+          builder: (context) => IconButton(
+            tooltip: 'Navigation öffnen',
+            onPressed: Scaffold.of(context).openDrawer,
+            icon: const Icon(Icons.menu),
+          ),
+        ),
         title: const Text(
           'tempo, tempo',
           style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1),
@@ -248,19 +306,24 @@ class _TempoHomeState extends State<TempoHome> {
                 final content = _contentSection();
                 return SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                  child: wide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(width: 480, child: wheel),
-                            const SizedBox(width: 18),
-                            Expanded(child: content),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [wheel, content],
-                        ),
+                  child: Column(
+                    children: [
+                      wide
+                          ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(width: 480, child: wheel),
+                              const SizedBox(width: 18),
+                              Expanded(child: content),
+                            ],
+                          )
+                          : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [wheel, content],
+                          ),
+                      _footer(),
+                    ],
+                  ),
                 );
               },
             ),
@@ -299,6 +362,10 @@ class _TempoHomeState extends State<TempoHome> {
                     ],
                   )
                 else ...[
+                  if (state.activeTab == 'practice' ||
+                      state.activeTab == 'identify')
+                    _PracticeWheelPrompt(state: state),
+                  const SizedBox(height: 8),
                   AnimatedBuilder(
                     animation: state.wheelChanges,
                     builder: (context, _) => Wrap(
@@ -351,10 +418,12 @@ class _TempoHomeState extends State<TempoHome> {
                     ],
                   ),
                   Text(
-                    'Mittlerer Ring: Wort · äußerer Ring: Tempus oder Kasus',
+                    'Tippe auf einen Ringabschnitt oder ziehe den Ring. '
+                    'Mitte: Wort · außen: Tempus oder Kasus.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if (!state.data.isDeclension) const _LatinSyntaxLegend(),
                 ],
               ],
             ),
@@ -370,8 +439,6 @@ class _TempoHomeState extends State<TempoHome> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _WalletCard(state: state),
-        const SizedBox(height: 12),
-        _navigation(),
         const SizedBox(height: 12),
         if (state.notice != null)
           Card(
@@ -390,36 +457,98 @@ class _TempoHomeState extends State<TempoHome> {
     );
   }
 
-  Widget _navigation() {
-    final state = widget.state;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: _routes.map((route) {
-              final active = state.activeTab == route.$1;
-              if (route.$1 == 'my-verbs' && state.isNounMode) {
-                return const SizedBox.shrink();
-              }
-              return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  selected: active,
-                  avatar: Icon(route.$3, size: 18),
-                  label: Text(route.$2),
-                  onSelected: (_) {
-                    if (route.$1 == 'my-verbs') {
-                      unawaited(state.activateWheel('my-verbs'));
-                    }
-                    state.updateTab(route.$1);
-                    browser.pushRoute(route.$1);
-                  },
-                ),
-              );
-            }).toList(),
+  Widget _footer() => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 8),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 16,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        TextButton(
+          onPressed: () => unawaited(
+            _openFooterLink(
+              context,
+              Uri.https('tempo-tempo.cozmo-city.com', '/impressum'),
+            ),
           ),
+          child: const Text('Impressum'),
+        ),
+        TextButton(
+          onPressed: () => unawaited(
+            _openFooterLink(
+              context,
+              Uri(
+                scheme: 'mailto',
+                path: 'latin@cozmo-city.com',
+                queryParameters: {'subject': 'Kontakt zu tempo, tempo'},
+              ),
+            ),
+          ),
+          child: const Text('Kontakt'),
+        ),
+        TextButton(
+          onPressed: () => unawaited(
+            _openFooterLink(
+              context,
+              Uri.https('github.com', '/3sess-tm/tempo-tempo'),
+            ),
+          ),
+          child: const Text('GitHub'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _openFooterLink(BuildContext context, Uri uri) async {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Der Link konnte nicht geöffnet werden.')),
+      );
+    }
+  }
+
+  Widget _navigationDrawer() {
+    final state = widget.state;
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          children: [
+            const DrawerHeader(
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: Text(
+                  'tempo, tempo',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  for (final route in _routes)
+                    if (route.$1 != 'my-verbs' || !state.isNounMode)
+                      Builder(
+                        builder: (drawerContext) => ListTile(
+                          selected: state.activeTab == route.$1,
+                          leading: Icon(route.$3),
+                          title: Text(route.$2),
+                          onTap: () {
+                            Scaffold.of(drawerContext).closeDrawer();
+                            if (route.$1 == 'my-verbs') {
+                              unawaited(state.activateWheel('my-verbs'));
+                            }
+                            state.updateTab(route.$1);
+                            browser.pushRoute(route.$1);
+                          },
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -469,13 +598,7 @@ class _WalletCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var remainder = state.purse;
-    final aurei = remainder ~/ 1600;
-    remainder %= 1600;
-    final denarii = remainder ~/ 16;
-    remainder %= 16;
-    final sestertii = remainder ~/ 4;
-    final asses = remainder % 4;
+    final coins = CoinBreakdown.fromAsses(state.purse);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -504,26 +627,26 @@ class _WalletCard extends StatelessWidget {
                 _CoinCount(
                   symbol: 'I',
                   color: const Color(0xFFD5A943),
-                  count: aurei,
-                  label: 'Aurei',
+                  count: coins.aurei,
+                  label: coins.aurei == 1 ? 'Aureus' : 'Aurei',
                 ),
                 _CoinCount(
                   symbol: 'XVI',
                   color: const Color(0xFFA8B0B5),
-                  count: denarii,
-                  label: 'Denare',
+                  count: coins.denarii,
+                  label: coins.denarii == 1 ? 'Denar' : 'Denare',
                 ),
                 _CoinCount(
                   symbol: 'IV',
                   color: const Color(0xFFB87343),
-                  count: sestertii,
-                  label: 'Sesterzen',
+                  count: coins.sestertii,
+                  label: coins.sestertii == 1 ? 'Sesterz' : 'Sesterzen',
                 ),
                 _CoinCount(
                   symbol: 'I',
                   color: const Color(0xFF80614D),
-                  count: asses,
-                  label: 'Asse',
+                  count: coins.asses,
+                  label: coins.asses == 1 ? 'As' : 'Asse',
                 ),
               ],
             ),
@@ -567,6 +690,56 @@ class _WalletCard extends StatelessWidget {
       ),
     );
     if (empty == true) await state.emptyPurse();
+  }
+}
+
+class _PracticeWheelPrompt extends StatelessWidget {
+  const _PracticeWheelPrompt({required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final identifying = state.activeTab == 'identify';
+    final form = identifying ? state.identificationForm : state.practiceForm;
+    if (form == null) return const SizedBox.shrink();
+    final data = state.data;
+    final detail = data.isDeclension
+        ? '${data.tenses[form.tense]} · ${data.persons[form.person]}'
+        : data.tenses[form.tense];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          Text(
+            identifying ? 'Bestimme diese Form' : 'Gesucht für diese Runde',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          const SizedBox(height: 2),
+          if (identifying)
+            LatinFormText(
+              form: form,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            )
+          else
+            Text(
+              form.german,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          Text(detail, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
   }
 }
 
@@ -633,9 +806,28 @@ class _PracticePanel extends StatefulWidget {
 
 class _PracticePanelState extends State<_PracticePanel> {
   final TextEditingController _answer = TextEditingController();
+  late int _lastPracticeRound;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastPracticeRound = widget.state.practiceRound;
+    widget.state.addListener(_clearAnswerForNextRound);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PracticePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state != widget.state) {
+      oldWidget.state.removeListener(_clearAnswerForNextRound);
+      _lastPracticeRound = widget.state.practiceRound;
+      widget.state.addListener(_clearAnswerForNextRound);
+    }
+  }
 
   @override
   void dispose() {
+    widget.state.removeListener(_clearAnswerForNextRound);
     _answer.dispose();
     super.dispose();
   }
@@ -662,7 +854,7 @@ class _PracticePanelState extends State<_PracticePanel> {
             Text(
               state.practiceForm == null
                   ? 'Aufgabe wird geladen …'
-                  : data.isNoun
+                  : data.isDeclension
                   ? '${state.practiceForm!.german} — '
                         '${data.tenses[state.practiceForm!.tense]}, '
                         '${data.persons[state.practiceForm!.person]}'
@@ -675,6 +867,7 @@ class _PracticePanelState extends State<_PracticePanel> {
             const SizedBox(height: 10),
             TextField(
               controller: _answer,
+              key: ValueKey('practice-answer-${state.practiceRound}'),
               enabled: !state.practiceDone,
               autocorrect: false,
               textCapitalization: TextCapitalization.none,
@@ -683,7 +876,7 @@ class _PracticePanelState extends State<_PracticePanel> {
                 hintText: 'z. B. rogābāmus',
               ),
               onChanged: state.setInput,
-              onSubmitted: (_) => state.submitPractice(),
+              onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 6),
             _MacronButtons(onInsert: _insertMacron),
@@ -692,15 +885,16 @@ class _PracticePanelState extends State<_PracticePanel> {
               runSpacing: 4,
               children: [
                 FilledButton(
-                  onPressed: state.practiceDone ? null : state.submitPractice,
+                  onPressed: state.practiceDone
+                      ? null
+                      : _submit,
                   child: const Text('Prüfen'),
                 ),
                 OutlinedButton(
                   onPressed: () {
-                    _answer.clear();
                     state.newPractice();
                   },
-                  child: const Text('Neue Aufgabe'),
+                  child: const Text('Nächste Form'),
                 ),
                 OutlinedButton(
                   onPressed: state.practiceDone
@@ -733,6 +927,17 @@ class _PracticePanelState extends State<_PracticePanel> {
     );
     widget.state.setInput(text);
   }
+
+  void _submit() {
+    widget.state.submitPractice();
+    if (widget.state.practiceDone) _answer.clear();
+  }
+
+  void _clearAnswerForNextRound() {
+    if (_lastPracticeRound == widget.state.practiceRound) return;
+    _lastPracticeRound = widget.state.practiceRound;
+    _answer.clear();
+  }
 }
 
 class _ModePicker extends StatelessWidget {
@@ -745,15 +950,67 @@ class _ModePicker extends StatelessWidget {
     spacing: 8,
     children: [
       ChoiceChip(
-        selected: !state.isNounMode,
+        selected: !state.isNounMode && !state.data.isRelativePronoun,
         label: const Text('Verben'),
-        onSelected: (_) => state.setMode(false),
+        onSelected: (_) {
+          if (state.data.isRelativePronoun) {
+            unawaited(state.activateWheel('starter'));
+          } else {
+            state.setMode(false);
+          }
+        },
       ),
       ChoiceChip(
         selected: state.isNounMode,
         label: const Text('Substantive'),
         onSelected: (_) => state.setMode(true),
       ),
+      if (state.data.isRelativePronoun ||
+          state.ownedWheels.contains('relative-pronouns'))
+        ChoiceChip(
+          selected: state.data.isRelativePronoun,
+          label: const Text('Relativpronomen'),
+          onSelected: (_) =>
+              unawaited(state.activateWheel('relative-pronouns')),
+        ),
+    ],
+  );
+}
+
+class _LatinSyntaxLegend extends StatelessWidget {
+  const _LatinSyntaxLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 10,
+      runSpacing: 2,
+      children: [
+        _LegendItem(label: 'Stamm', color: colors.onSurface),
+        _LegendItem(label: 'Bindevokal', color: colors.tertiary),
+        _LegendItem(label: 'Tempuszeichen', color: colors.primary),
+        _LegendItem(label: 'Endung', color: colors.error),
+        _LegendItem(label: 'Perfektzeichen', color: colors.secondary),
+      ],
+    );
+  }
+}
+
+class _LegendItem extends StatelessWidget {
+  const _LegendItem({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(Icons.circle, size: 8, color: color),
+      const SizedBox(width: 4),
+      Text(label, style: Theme.of(context).textTheme.labelSmall),
     ],
   );
 }
@@ -851,17 +1108,24 @@ class _IdentifyPanel extends StatelessWidget {
               'Form bestimmen',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            Text(
-              form?.form ?? '–',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontFamily: 'serif',
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            form == null
+                ? Text(
+                    '–',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  )
+                : LatinFormText(
+                    form: form,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontFamily: 'serif',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
             const SizedBox(height: 8),
             Text(
-              state.isNounMode
+              state.data.isRelativePronoun
+                  ? 'Stelle Relativpronomen und Kasus ein; wähle Singular oder Plural in der passenden Zeile.'
+                  : state.isNounMode
                   ? 'Stelle Substantiv und Kasus ein; wähle Singular oder Plural in der passenden Zeile.'
                   : 'Stelle Verb und Tempus auf der Scheibe ein und prüfe.',
             ),
@@ -932,7 +1196,7 @@ class _ShopPanel extends StatelessWidget {
               child: Text(state.shopStatus),
             ),
           const SizedBox(height: 8),
-          Text('Verb-Räder', style: Theme.of(context).textTheme.titleMedium),
+          Text('Räder', style: Theme.of(context).textTheme.titleMedium),
           ...state.catalog!.wheels.map((wheel) {
             final owned = state.ownedWheels.contains(wheel.id);
             final active = state.activeWheelId == wheel.id;
@@ -958,7 +1222,14 @@ class _ShopPanel extends StatelessWidget {
             );
           }),
           const SizedBox(height: 12),
-          Text('Skins', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Appweite Designs',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Text(
+            'Farbwelt, Kontraste und teilweise Schrift verändern die ganze App.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           ...state.catalog!.skins.map((skin) {
             final owned = state.ownedSkins.contains(skin.id);
             final active = state.activeSkinId == skin.id;
@@ -968,7 +1239,11 @@ class _ShopPanel extends StatelessWidget {
                 title: Text(skin.name),
                 subtitle: Text(
                   '${skin.description} · '
-                  '${owned ? (active ? 'Ausgerüstet' : 'Im Besitz') : '${skin.price} Asse'}',
+                  '${owned
+                      ? (active ? 'Aktiv' : 'Im Besitz')
+                      : skin.gloriaPrice > 0
+                      ? '${skin.gloriaPrice} Gloria'
+                      : '${skin.price} Asse'}',
                 ),
                 trailing: FilledButton.tonal(
                   onPressed: active ? null : () => state.buySkin(skin.id),
@@ -976,7 +1251,7 @@ class _ShopPanel extends StatelessWidget {
                     active
                         ? 'Aktiv'
                         : owned
-                        ? 'Ausrüsten'
+                        ? 'Aktivieren'
                         : 'Kaufen',
                   ),
                 ),
@@ -999,7 +1274,13 @@ class _SkinSwatch extends StatelessWidget {
     Color shade(String key, Color fallback) {
       final value = palette[key];
       if (value == null) return fallback;
-      return Color(int.parse(value.substring(1), radix: 16) | 0xFF000000);
+      final source = Color(
+        int.parse(value.substring(1), radix: 16) | 0xFF000000,
+      );
+      return HSLColor.fromColor(source)
+          .withSaturation(.82)
+          .withLightness(.66)
+          .toColor();
     }
 
     return CircleAvatar(
@@ -1211,7 +1492,12 @@ class _CustomVerbsPanelState extends State<_CustomVerbsPanel> {
                       final form = data.forms.firstWhere(
                         (item) => item.person == person && item.tense == tense,
                       );
-                      return DataCell(Text(form.form));
+                      return DataCell(
+                        LatinFormText(
+                          form: form,
+                          textAlign: TextAlign.start,
+                        ),
+                      );
                     }),
                   ],
                 ),
@@ -1450,7 +1736,6 @@ class _RomePanelState extends State<_RomePanel> {
           ),
         ),
         const SizedBox(height: 14),
-        _cityJourney(state, city),
         if (state.cityStatus.isNotEmpty) ...[
           const SizedBox(height: 10),
           Card(
@@ -1470,6 +1755,14 @@ class _RomePanelState extends State<_RomePanel> {
             ),
           ),
         ],
+        if (city != null)
+          _cityInvestmentCard(
+            state.selectedSite.isEmpty ? null : state.selectedSite,
+            definition,
+            progress,
+            state,
+          ),
+        _cityJourney(state, city),
         if (city == null)
           Card(
             margin: const EdgeInsets.only(top: 12),
@@ -1612,8 +1905,6 @@ class _RomePanelState extends State<_RomePanel> {
               );
             },
           ),
-          if (state.selectedSite.isNotEmpty)
-            _selectedSiteCard(state.selectedSite, definition, progress, state),
         ],
       ],
     );
@@ -1839,21 +2130,34 @@ class _RomePanelState extends State<_RomePanel> {
     );
   }
 
-  Widget _selectedSiteCard(
-    String site,
+  Widget _cityInvestmentCard(
+    String? site,
     CityDefinition definition,
     CityProgress? progress,
     AppState state,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final invested = progress?.sites[site] ?? 0;
-    final residential = definition.housingSites.contains(site);
-    final building = definition.buildings[site];
-    final goal = residential ? 400 : building!.materials;
-    final name = residential ? definition.housingNames[site]! : building!.name;
+    final selectedSite = site?.isNotEmpty == true ? site : null;
+    final selected = selectedSite != null;
+    final residential =
+        selected && definition.housingSites.contains(selectedSite);
+    final building = selectedSite == null
+        ? null
+        : definition.buildings[selectedSite];
+    final invested = selectedSite == null
+        ? 0
+        : progress?.sites[selectedSite] ?? 0;
+    final goal = !selected ? 0 : residential ? 400 : building!.materials;
+    final name = selectedSite == null
+        ? null
+        : residential
+        ? definition.housingNames[selectedSite]!
+        : building!.name;
     final locked = building != null && state.houses < building.houses;
-    final details = residential
+    final details = selectedSite == null
+        ? 'Wähle zuerst einen Bauplatz auf der Karte oder in der Liste weiter unten.'
+        : residential
         ? invested >= goal
               ? 'Wohnviertel vollständig ausgebaut · 20 Häuser fertig'
               : '$invested/400 Materialien · ${invested ~/ 20} von 20 Häusern '
@@ -1861,7 +2165,6 @@ class _RomePanelState extends State<_RomePanel> {
         : '$invested/$goal Materialien · freigeschaltet ab '
               '${building!.houses} Häusern · Fertigstellung kostet zusätzlich 5 Gloria';
     return Card(
-      margin: const EdgeInsets.only(top: 12),
       color: scheme.primaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1874,25 +2177,28 @@ class _RomePanelState extends State<_RomePanel> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    name,
+                    selected ? name! : 'Material kaufen und einsetzen',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                Text(
-                  '$invested/$goal',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.primary,
+                if (selected)
+                  Text(
+                    '$invested/$goal',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: scheme.primary,
+                    ),
                   ),
-                ),
               ],
             ),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: (invested / goal).clamp(0.0, 1.0).toDouble(),
-              borderRadius: BorderRadius.circular(4),
-            ),
+            if (selected) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: (invested / goal).clamp(0.0, 1.0).toDouble(),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ],
             const SizedBox(height: 6),
             Text(details, style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
@@ -1913,11 +2219,16 @@ class _RomePanelState extends State<_RomePanel> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: state.cityLoading || invested >= goal || locked
+                    onPressed: !selected ||
+                            state.cityLoading ||
+                            invested >= goal ||
+                            locked
                         ? null
                         : _invest,
                     icon: const Icon(Icons.add_box_outlined),
-                    label: const Text('Einsetzen'),
+                        label: Text(
+                          selected ? 'Material einsetzen' : 'Bauplatz fehlt',
+                        ),
                   ),
                 ),
               ],
@@ -1971,135 +2282,143 @@ class _InteractiveCityMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: scheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .06),
-            blurRadius: 12,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final height = width / 1.42;
-          return SizedBox(
-            width: width,
-            height: height,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    painter: _CityMapPainter(
-                      cityId: cityId,
-                      definition: definition,
-                      sites: progress?.sites ?? const {},
-                      color: _cityColor(cityId),
-                    ),
-                  ),
-                  Positioned(
-                    left: 10,
-                    top: 9,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surface.withValues(alpha: .88),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.explore_outlined,
-                            size: 15,
-                            color: _cityColor(cityId),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            definition.latinName,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(fontStyle: FontStyle.italic),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  for (final spot in _mapSpots())
-                    Positioned(
-                      left: spot.point.dx * width - 18,
-                      top: spot.point.dy * height - 18,
-                      child: _MapSiteMarker(
-                        cityId: cityId,
-                        site: spot.site,
-                        icon: spot.icon,
-                        selected: selectedSite == spot.site,
-                        progress: progress?.sites[spot.site] ?? 0,
-                        goal: definition.housingSites.contains(spot.site)
-                            ? 400
-                            : definition.buildings[spot.site]!.materials,
-                        onTap: () => onSelect(spot.site),
-                      ),
-                    ),
-                  Positioned(
-                    right: 10,
-                    top: 9,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surface.withValues(alpha: .88),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Tippe auf ein Symbol',
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                    ),
-                  ),
-                ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: ValueKey('map-surface-$cityId'),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: scheme.outlineVariant),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: .06),
+                blurRadius: 12,
+                offset: const Offset(0, 5),
               ),
-            ),
-          );
-        },
-      ),
+            ],
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final height = width / 1.42;
+              return SizedBox(
+                width: width,
+                height: height,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomPaint(
+                        painter: _CityMapPainter(
+                          cityId: cityId,
+                          definition: definition,
+                          sites: progress?.sites ?? const {},
+                          color: _cityColor(cityId),
+                        ),
+                      ),
+                      Positioned(
+                        left: 10,
+                        top: 9,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.surface.withValues(alpha: .9),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.explore_outlined,
+                                size: 15,
+                                color: _cityColor(cityId),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                definition.latinName,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(fontStyle: FontStyle.italic),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      for (final spot in _mapSpots())
+                        Positioned(
+                          left: spot.point.dx * width - 20,
+                          top: spot.point.dy * height - 20,
+                          child: _MapSiteMarker(
+                            markerKey: ValueKey(
+                              'map-site-$cityId-${spot.site}',
+                            ),
+                            cityId: cityId,
+                            site: spot.site,
+                            icon: spot.icon,
+                            residential: spot.residential,
+                            selected: selectedSite == spot.site,
+                            progress: progress?.sites[spot.site] ?? 0,
+                            goal: spot.residential
+                                ? 400
+                                : definition.buildings[spot.site]!.materials,
+                            onTap: () => onSelect(spot.site),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              _MapLegendItem(
+                icon: Icons.home_work_outlined,
+                color: const Color(0xFF637E58),
+                label: 'Wohnviertel',
+              ),
+              _MapLegendItem(
+                icon: Icons.account_balance_outlined,
+                color: _cityColor(cityId),
+                label: 'Wahrzeichen',
+              ),
+              const _MapLegendItem(
+                icon: Icons.water_drop_outlined,
+                color: Color(0xFF5E98A5),
+                label: 'Fluss',
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                child: Text('Schematisch · Norden oben'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
   List<_MapSpot> _mapSpots() {
-    const homes = [
-      Offset(.14, .72),
-      Offset(.32, .82),
-      Offset(.51, .72),
-      Offset(.69, .82),
-      Offset(.87, .70),
-    ];
-    const landmarks = [
-      Offset(.18, .30),
-      Offset(.35, .39),
-      Offset(.51, .27),
-      Offset(.68, .39),
-      Offset(.84, .29),
-    ];
+    final layout = _cityMapLayouts[cityId]!;
     final spots = <_MapSpot>[];
     for (var index = 0; index < definition.housingSites.length; index++) {
       spots.add(
         _MapSpot(
           site: definition.housingSites[index],
-          point: homes[index],
+          point: layout.homes[index],
           icon: Icons.home_work_outlined,
+          residential: true,
         ),
       );
     }
@@ -2108,8 +2427,9 @@ class _InteractiveCityMap extends StatelessWidget {
       spots.add(
         _MapSpot(
           site: site,
-          point: landmarks[index],
+          point: layout.landmarks[index],
           icon: _siteIcon(site, false),
+          residential: false,
         ),
       );
     }
@@ -2117,28 +2437,116 @@ class _InteractiveCityMap extends StatelessWidget {
   }
 }
 
+class _CityMapLayout {
+  const _CityMapLayout({required this.homes, required this.landmarks});
+
+  final List<Offset> homes;
+  final List<Offset> landmarks;
+}
+
+const _cityMapLayouts = {
+  'rome': _CityMapLayout(
+    homes: [
+      Offset(.20, .55),
+      Offset(.66, .28),
+      Offset(.84, .32),
+      Offset(.38, .80),
+      Offset(.72, .62),
+    ],
+    landmarks: [
+      Offset(.54, .47),
+      Offset(.90, .82),
+      Offset(.91, .55),
+      Offset(.55, .73),
+      Offset(.35, .39),
+    ],
+  ),
+  'trier': _CityMapLayout(
+    homes: [
+      Offset(.32, .47),
+      Offset(.90, .58),
+      Offset(.86, .34),
+      Offset(.44, .67),
+      Offset(.30, .84),
+    ],
+    landmarks: [
+      Offset(.50, .37),
+      Offset(.72, .76),
+      Offset(.90, .84),
+      Offset(.63, .55),
+      Offset(.12, .36),
+    ],
+  ),
+  'verona': _CityMapLayout(
+    homes: [
+      Offset(.17, .22),
+      Offset(.14, .72),
+      Offset(.86, .22),
+      Offset(.90, .72),
+      Offset(.17, .47),
+    ],
+    landmarks: [
+      Offset(.53, .57),
+      Offset(.40, .37),
+      Offset(.72, .45),
+      Offset(.62, .20),
+      Offset(.34, .62),
+    ],
+  ),
+};
+
 class _MapSpot {
-  const _MapSpot({required this.site, required this.point, required this.icon});
+  const _MapSpot({
+    required this.site,
+    required this.point,
+    required this.icon,
+    required this.residential,
+  });
 
   final String site;
   final Offset point;
   final IconData icon;
+  final bool residential;
+}
+
+class _MapLegendItem extends StatelessWidget {
+  const _MapLegendItem({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Chip(
+    avatar: Icon(icon, size: 17, color: color),
+    label: Text(label),
+    visualDensity: VisualDensity.compact,
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+  );
 }
 
 class _MapSiteMarker extends StatelessWidget {
   const _MapSiteMarker({
+    required this.markerKey,
     required this.cityId,
     required this.site,
     required this.icon,
+    required this.residential,
     required this.selected,
     required this.progress,
     required this.goal,
     required this.onTap,
   });
 
+  final Key markerKey;
   final String cityId;
   final String site;
   final IconData icon;
+  final bool residential;
   final bool selected;
   final int progress;
   final int goal;
@@ -2146,7 +2554,9 @@ class _MapSiteMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _cityColor(cityId);
+    final color = residential
+        ? const Color(0xFF637E58)
+        : _cityColor(cityId);
     final scheme = Theme.of(context).colorScheme;
     final complete = progress >= goal;
     final name =
@@ -2156,13 +2566,15 @@ class _MapSiteMarker extends StatelessWidget {
       message: '$name · $progress/$goal',
       child: Semantics(
         button: true,
-        label: '$name, Ausbau $progress von $goal',
+        label:
+            '$name, ${residential ? 'Wohnviertel' : 'Wahrzeichen'}, Ausbau $progress von $goal',
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: SizedBox(
-            width: 36,
-            height: 36,
+            key: markerKey,
+            width: 40,
+            height: 40,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -2175,8 +2587,8 @@ class _MapSiteMarker extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  width: selected ? 28 : 25,
-                  height: selected ? 28 : 25,
+                  width: selected ? 29 : 26,
+                  height: selected ? 29 : 26,
                   decoration: BoxDecoration(
                     color: selected ? color : scheme.surface,
                     shape: BoxShape.circle,
@@ -2218,173 +2630,541 @@ class _CityMapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    canvas.drawRect(bounds, Paint()..color = const Color(0xFFD8E1B7));
-
-    final fields = Paint()
-      ..color = const Color(0xFFE6D9A9).withValues(alpha: .48);
-    for (var index = 0; index < 7; index++) {
-      final x = (index * 83.0 + 26) % size.width;
-      final y = (index * 51.0 + 24) % size.height;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(x, y), width: 40, height: 21),
-          const Radius.circular(9),
-        ),
-        fields,
-      );
-    }
-
+    canvas.drawRect(Offset.zero & size, Paint()..color = _ground);
+    _drawFields(canvas, size);
+    _drawContours(canvas, size);
     _drawRiver(canvas, size);
+    _drawBridges(canvas, size);
+    _drawCityBoundary(canvas, size);
     _drawRoads(canvas, size);
+    _drawLandmarkFootprints(canvas, size);
 
+    final layout = _cityMapLayouts[cityId]!;
+    final scale = (size.width / 360).clamp(.75, 1.35).toDouble();
     for (var index = 0; index < definition.housingSites.length; index++) {
       final site = definition.housingSites[index];
-      final point = _homePoints[index];
+      final point = layout.homes[index];
       _drawNeighborhood(
         canvas,
         Offset(point.dx * size.width, point.dy * size.height),
         (sites[site] ?? 0) / 400,
+        scale,
       );
     }
 
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: definition.latinName.toUpperCase(),
-        style: TextStyle(
-          color: color.withValues(alpha: .35),
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 2,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    textPainter.paint(
-      canvas,
-      Offset((size.width - textPainter.width) / 2, size.height - 22),
-    );
+    _drawCompass(canvas, size);
   }
 
-  static const _homePoints = [
-    Offset(.14, .72),
-    Offset(.32, .82),
-    Offset(.51, .72),
-    Offset(.69, .82),
-    Offset(.87, .70),
-  ];
+  Color get _ground => switch (cityId) {
+    'rome' => const Color(0xFFE9DFC4),
+    'trier' => const Color(0xFFDDE5D2),
+    'verona' => const Color(0xFFEADCC4),
+    _ => const Color(0xFFE6E0D0),
+  };
+
+  Offset _point(Size size, double x, double y) =>
+      Offset(size.width * x, size.height * y);
+
+  void _drawFields(Canvas canvas, Size size) {
+    final fieldColor = switch (cityId) {
+      'rome' => const Color(0xFFC9AE72),
+      'trier' => const Color(0xFF88A27B),
+      'verona' => const Color(0xFFD2AE6D),
+      _ => const Color(0xFFB7A878),
+    };
+    final fieldPaint = Paint()..color = fieldColor.withValues(alpha: .12);
+    final parcels = switch (cityId) {
+      'rome' => [
+        (.04, .10, .16, .15),
+        (.04, .82, .18, .16),
+        (.84, .08, .12, .10),
+        (.85, .86, .12, .09),
+      ],
+      'trier' => [
+        (.03, .04, .17, .12),
+        (.78, .04, .18, .11),
+        (.02, .78, .18, .16),
+        (.80, .88, .17, .08),
+      ],
+      _ => [
+        (.03, .06, .16, .12),
+        (.80, .06, .16, .14),
+        (.03, .86, .16, .08),
+        (.82, .84, .15, .12),
+      ],
+    };
+    for (final (x, y, width, height) in parcels) {
+      final rect = Rect.fromLTWH(
+        size.width * x,
+        size.height * y,
+        size.width * width,
+        size.height * height,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(8)),
+        fieldPaint,
+      );
+      final furrow = Paint()
+        ..color = fieldColor.withValues(alpha: .18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      for (var line = 1; line < 4; line++) {
+        canvas.drawLine(
+          Offset(rect.left + rect.width * line / 4, rect.top + 2),
+          Offset(rect.left + rect.width * line / 4, rect.bottom - 2),
+          furrow,
+        );
+      }
+    }
+  }
+
+  void _drawContours(Canvas canvas, Size size) {
+    final hills = switch (cityId) {
+      'rome' => [
+        const Offset(.51, .48),
+        const Offset(.61, .57),
+        const Offset(.77, .31),
+        const Offset(.42, .77),
+      ],
+      'trier' => [
+        const Offset(.88, .36),
+        const Offset(.83, .67),
+      ],
+      _ => [
+        const Offset(.83, .40),
+        const Offset(.82, .70),
+      ],
+    };
+    final paint = Paint()
+      ..color = color.withValues(alpha: .12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final hill in hills) {
+      for (var ring = 0; ring < 3; ring++) {
+        final width = size.width * (.12 + ring * .025);
+        final height = size.height * (.10 + ring * .025);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: _point(size, hill.dx, hill.dy),
+            width: width,
+            height: height,
+          ),
+          paint,
+        );
+      }
+    }
+  }
 
   void _drawRiver(Canvas canvas, Size size) {
     final path = Path();
     if (cityId == 'rome') {
       path
-        ..moveTo(size.width * .92, -10)
+        ..moveTo(size.width * .26, -10)
         ..cubicTo(
-          size.width * .63,
+          size.width * .39,
           size.height * .18,
-          size.width * .98,
-          size.height * .57,
-          size.width * .66,
+          size.width * .17,
+          size.height * .34,
+          size.width * .28,
+          size.height * .51,
+        )
+        ..cubicTo(
+          size.width * .39,
+          size.height * .68,
+          size.width * .19,
+          size.height * .79,
+          size.width * .30,
           size.height + 10,
         );
     } else if (cityId == 'trier') {
       path
-        ..moveTo(size.width * .08, -10)
+        ..moveTo(-10, size.height * .32)
         ..cubicTo(
-          size.width * .39,
-          size.height * .17,
-          size.width * .03,
-          size.height * .46,
-          size.width * .31,
-          size.height + 10,
+          size.width * .23,
+          size.height * .25,
+          size.width * .34,
+          size.height * .18,
+          size.width * .53,
+          size.height * .23,
+        )
+        ..cubicTo(
+          size.width * .71,
+          size.height * .29,
+          size.width * .82,
+          size.height * .14,
+          size.width + 10,
+          size.height * .19,
         );
     } else {
       path
-        ..moveTo(size.width * .72, -10)
+        ..moveTo(size.width * .50, -10)
         ..cubicTo(
-          size.width * .45,
+          size.width * .79,
           size.height * .12,
-          size.width * .88,
-          size.height * .58,
-          size.width * .58,
+          size.width * .72,
+          size.height * .27,
+          size.width * .56,
+          size.height * .36,
+        )
+        ..cubicTo(
+          size.width * .34,
+          size.height * .47,
+          size.width * .27,
+          size.height * .56,
+          size.width * .36,
+          size.height * .69,
+        )
+        ..cubicTo(
+          size.width * .44,
+          size.height * .82,
+          size.width * .56,
+          size.height * .91,
+          size.width * .54,
           size.height + 10,
         );
     }
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFF87B9BF)
+        ..color = const Color(0xFF668F91).withValues(alpha: .65)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * .09
+        ..strokeWidth = size.width * .105
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFFB4D4D1).withValues(alpha: .65)
+        ..color = const Color(0xFF82B4B5)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * .012
+        ..strokeWidth = size.width * .075
         ..strokeCap = StrokeCap.round,
     );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFFC9E0D8).withValues(alpha: .65)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.width * .008
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  void _drawBridges(Canvas canvas, Size size) {
+    final bridges = switch (cityId) {
+      'rome' => [
+        (const Offset(.24, .38), const Offset(.39, .38)),
+        (const Offset(.24, .65), const Offset(.40, .65)),
+      ],
+      'trier' => [
+        (const Offset(.13, .29), const Offset(.26, .40)),
+      ],
+      _ => [
+        (const Offset(.58, .18), const Offset(.77, .29)),
+      ],
+    };
+    final shadow = Paint()
+      ..color = const Color(0xFF7C6A4D)
+      ..strokeWidth = size.width * .035
+      ..strokeCap = StrokeCap.round;
+    final stone = Paint()
+      ..color = const Color(0xFFF0E1BF)
+      ..strokeWidth = size.width * .022
+      ..strokeCap = StrokeCap.round;
+    for (final (start, end) in bridges) {
+      canvas.drawLine(
+        _point(size, start.dx, start.dy),
+        _point(size, end.dx, end.dy),
+        shadow,
+      );
+      canvas.drawLine(
+        _point(size, start.dx, start.dy),
+        _point(size, end.dx, end.dy),
+        stone,
+      );
+    }
+  }
+
+  void _drawCityBoundary(Canvas canvas, Size size) {
+    final boundary = Paint()
+      ..color = color.withValues(alpha: .31)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * .008;
+    if (cityId == 'rome') {
+      final wall = Path()
+        ..moveTo(size.width * .36, size.height * .18)
+        ..quadraticBezierTo(
+          size.width * .69,
+          size.height * .11,
+          size.width * .84,
+          size.height * .37,
+        )
+        ..quadraticBezierTo(
+          size.width * .94,
+          size.height * .68,
+          size.width * .70,
+          size.height * .86,
+        )
+        ..quadraticBezierTo(
+          size.width * .42,
+          size.height * .91,
+          size.width * .34,
+          size.height * .63,
+        )
+        ..close();
+      canvas.drawPath(wall, boundary);
+    } else if (cityId == 'trier') {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+            size.width * .32,
+            size.height * .32,
+            size.width * .81,
+            size.height * .86,
+          ),
+          const Radius.circular(12),
+        ),
+        boundary,
+      );
+    } else {
+      canvas.drawOval(
+        Rect.fromLTRB(
+          size.width * .22,
+          size.height * .19,
+          size.width * .82,
+          size.height * .83,
+        ),
+        boundary,
+      );
+    }
   }
 
   void _drawRoads(Canvas canvas, Size size) {
     final road = Paint()
-      ..color = const Color(0xFFF4E8C8)
+      ..color = const Color(0xFFF5EBD4).withValues(alpha: .96)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .021
+      ..strokeWidth = size.width * .018
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final line = Paint()
-      ..color = const Color(0xFFC7AE7C).withValues(alpha: .75)
+      ..color = const Color(0xFFB49C73).withValues(alpha: .75)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .004
+      ..strokeWidth = size.width * .003
       ..strokeCap = StrokeCap.round;
-    final main = Path()
-      ..moveTo(size.width * .06, size.height * .56)
-      ..cubicTo(
-        size.width * .28,
-        size.height * .48,
-        size.width * .47,
-        size.height * .55,
-        size.width * .94,
-        size.height * .48,
-      );
-    canvas.drawPath(main, road);
-    canvas.drawPath(main, line);
-    for (var index = 0; index < _homePoints.length; index++) {
-      final point = _homePoints[index];
-      final branch = Path()
-        ..moveTo(point.dx * size.width, point.dy * size.height)
-        ..quadraticBezierTo(
-          point.dx * size.width,
-          size.height * .59,
-          size.width * (.18 + index * .16),
-          size.height * .55,
-        );
-      canvas.drawPath(branch, road);
-      canvas.drawPath(branch, line);
+    final roads = switch (cityId) {
+      'rome' => [
+        Path()
+          ..moveTo(size.width * .40, size.height * .32)
+          ..quadraticBezierTo(
+            size.width * .47,
+            size.height * .40,
+            size.width * .54,
+            size.height * .47,
+          )
+          ..lineTo(size.width * .91, size.height * .55),
+        Path()
+          ..moveTo(size.width * .54, size.height * .47)
+          ..quadraticBezierTo(
+            size.width * .52,
+            size.height * .61,
+            size.width * .55,
+            size.height * .73,
+          )
+          ..lineTo(size.width * .88, size.height * .90),
+        Path()
+          ..moveTo(size.width * .46, size.height * .45)
+          ..quadraticBezierTo(
+            size.width * .60,
+            size.height * .34,
+            size.width * .78,
+            size.height * .31,
+          ),
+      ],
+      'trier' => [
+        Path()
+          ..moveTo(size.width * .52, size.height * .34)
+          ..lineTo(size.width * .53, size.height * .84),
+        Path()
+          ..moveTo(size.width * .34, size.height * .52)
+          ..lineTo(size.width * .79, size.height * .52),
+        Path()
+          ..moveTo(size.width * .40, size.height * .70)
+          ..lineTo(size.width * .76, size.height * .70),
+        Path()
+          ..moveTo(size.width * .20, size.height * .35)
+          ..quadraticBezierTo(
+            size.width * .30,
+            size.height * .46,
+            size.width * .39,
+            size.height * .53,
+          ),
+      ],
+      _ => [
+        Path()
+          ..moveTo(size.width * .53, size.height * .57)
+          ..quadraticBezierTo(
+            size.width * .47,
+            size.height * .43,
+            size.width * .40,
+            size.height * .37,
+          )
+          ..lineTo(size.width * .28, size.height * .28),
+        Path()
+          ..moveTo(size.width * .53, size.height * .57)
+          ..quadraticBezierTo(
+            size.width * .67,
+            size.height * .53,
+            size.width * .72,
+            size.height * .45,
+          )
+          ..lineTo(size.width * .84, size.height * .38),
+        Path()
+          ..moveTo(size.width * .53, size.height * .57)
+          ..quadraticBezierTo(
+            size.width * .51,
+            size.height * .72,
+            size.width * .42,
+            size.height * .81,
+          ),
+      ],
+    };
+    for (final path in roads) {
+      canvas
+        ..drawPath(path, road)
+        ..drawPath(path, line);
     }
   }
 
-  void _drawNeighborhood(Canvas canvas, Offset anchor, double ratio) {
-    const houseOffsets = [
-      Offset(-18, 12),
-      Offset(-6, 18),
-      Offset(7, 12),
-      Offset(18, 18),
-      Offset(-11, 28),
-      Offset(4, 29),
-    ];
+  void _drawLandmarkFootprints(Canvas canvas, Size size) {
+    final fill = Paint()..color = color.withValues(alpha: .16);
+    final outline = Paint()
+      ..color = color.withValues(alpha: .56)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3;
+
+    void block(Offset center, double width, double height) {
+      final rect = Rect.fromCenter(
+        center: _point(size, center.dx, center.dy),
+        width: size.width * width,
+        height: size.height * height,
+      );
+      canvas
+        ..drawRRect(
+          RRect.fromRectAndRadius(rect, const Radius.circular(3)),
+          fill,
+        )
+        ..drawRRect(
+          RRect.fromRectAndRadius(rect, const Radius.circular(3)),
+          outline,
+        );
+    }
+
+    void oval(Offset center, double width, double height) {
+      final rect = Rect.fromCenter(
+        center: _point(size, center.dx, center.dy),
+        width: size.width * width,
+        height: size.height * height,
+      );
+      canvas
+        ..drawOval(rect, fill)
+        ..drawOval(rect, outline);
+      canvas.drawOval(
+        rect.deflate(size.width * .012),
+        Paint()
+          ..color = color.withValues(alpha: .48)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+    }
+
+    void gate(Offset center) {
+      final point = _point(size, center.dx, center.dy);
+      final rect = Rect.fromCenter(
+        center: point,
+        width: size.width * .07,
+        height: size.height * .055,
+      );
+      canvas
+        ..drawRect(rect, fill)
+        ..drawRect(rect, outline)
+        ..drawCircle(
+          point.translate(-rect.width * .44, 0),
+          size.width * .014,
+          fill,
+        )
+        ..drawCircle(
+          point.translate(rect.width * .44, 0),
+          size.width * .014,
+          fill,
+        );
+    }
+
+    if (cityId == 'rome') {
+      block(const Offset(.54, .47), .14, .07);
+      block(const Offset(.90, .82), .10, .075);
+      oval(const Offset(.91, .55), .10, .10);
+      oval(const Offset(.55, .73), .15, .055);
+      oval(const Offset(.35, .39), .065, .065);
+    } else if (cityId == 'trier') {
+      gate(const Offset(.50, .37));
+      block(const Offset(.72, .76), .13, .085);
+      oval(const Offset(.90, .84), .095, .09);
+      block(const Offset(.63, .55), .13, .055);
+      block(const Offset(.12, .36), .09, .035);
+    } else {
+      oval(const Offset(.53, .57), .13, .11);
+      gate(const Offset(.40, .37));
+      oval(const Offset(.72, .45), .09, .07);
+      block(const Offset(.62, .20), .10, .035);
+      gate(const Offset(.34, .62));
+    }
+  }
+
+  void _drawNeighborhood(
+    Canvas canvas,
+    Offset anchor,
+    double ratio,
+    double scale,
+  ) {
+    final houseOffsets = switch (cityId) {
+      'rome' => [
+        const Offset(-18, 10),
+        const Offset(-7, 15),
+        const Offset(5, 12),
+        const Offset(17, 18),
+        const Offset(-10, 25),
+        const Offset(5, 27),
+      ],
+      'trier' => [
+        const Offset(-17, 10),
+        const Offset(-5, 10),
+        const Offset(7, 10),
+        const Offset(-17, 22),
+        const Offset(-5, 22),
+        const Offset(7, 22),
+      ],
+      _ => [
+        const Offset(-15, 10),
+        const Offset(-2, 10),
+        const Offset(11, 10),
+        const Offset(-12, 22),
+        const Offset(1, 22),
+        const Offset(14, 22),
+      ],
+    };
     for (var index = 0; index < houseOffsets.length; index++) {
       final fraction = (ratio * houseOffsets.length - index).clamp(0.0, 1.0);
-      _drawHouse(canvas, anchor + houseOffsets[index], fraction);
+      _drawHouse(canvas, anchor + houseOffsets[index] * scale, fraction, scale);
     }
   }
 
-  void _drawHouse(Canvas canvas, Offset center, double progress) {
-    const width = 8.0;
-    const height = 7.0;
+  void _drawHouse(
+    Canvas canvas,
+    Offset center,
+    double progress,
+    double scale,
+  ) {
+    final width = 8.0 * scale;
+    final height = 7.0 * scale;
     final wall = Rect.fromCenter(
       center: center + const Offset(0, 2),
       width: width,
@@ -2395,14 +3175,21 @@ class _CityMapPainter extends CustomPainter {
       ..lineTo(center.dx, center.dy - height / 2 - 2)
       ..lineTo(center.dx + width / 2 + 1, center.dy - 1)
       ..close();
+    final completedWall = switch (cityId) {
+      'rome' => const Color(0xFFD2C39F),
+      'trier' => const Color(0xFFC9D2B9),
+      _ => const Color(0xFFD8BEA7),
+    };
     final wallColor = Color.lerp(
       const Color(0xFFAAA38C),
-      Color.lerp(const Color(0xFF6D8B56), const Color(0xFF456C46), progress)!,
+      completedWall,
       progress,
     )!;
     final roofColor = Color.lerp(
       const Color(0xFF9B775B),
-      const Color(0xFF814C3A),
+      cityId == 'trier'
+          ? const Color(0xFF674F43)
+          : const Color(0xFF954F3C),
       progress,
     )!;
     canvas.drawRect(wall, Paint()..color = wallColor);
@@ -2414,6 +3201,41 @@ class _CityMapPainter extends CustomPainter {
         height: height * .38,
       ),
       Paint()..color = const Color(0xFFF4D897).withValues(alpha: progress),
+    );
+  }
+
+  void _drawCompass(Canvas canvas, Size size) {
+    final center = _point(size, .94, .88);
+    final radius = size.width * .035;
+    final disk = Paint()..color = const Color(0xFFF6F0E2).withValues(alpha: .9);
+    final outline = Paint()
+      ..color = color.withValues(alpha: .65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas
+      ..drawCircle(center, radius, disk)
+      ..drawCircle(center, radius, outline);
+    final needle = Path()
+      ..moveTo(center.dx, center.dy - radius * .75)
+      ..lineTo(center.dx + radius * .22, center.dy)
+      ..lineTo(center.dx, center.dy + radius * .1)
+      ..lineTo(center.dx - radius * .22, center.dy)
+      ..close();
+    canvas.drawPath(needle, Paint()..color = color);
+    final text = TextPainter(
+      text: const TextSpan(
+        text: 'N',
+        style: TextStyle(
+          color: Color(0xFF443C30),
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    text.paint(
+      canvas,
+      Offset(center.dx - text.width / 2, center.dy - radius - text.height - 2),
     );
   }
 
@@ -2615,6 +3437,9 @@ class _LeaderboardPanelState extends State<_LeaderboardPanel> {
                   rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : '$rank.',
                 ),
                 title: Text(row.name),
+                subtitle: Text(
+                  'Stadtfortschritt: ${row.cityProgress} Materialien',
+                ),
                 trailing: Text('${row.score} Asse'),
               );
             }),

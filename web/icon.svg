@@ -1,7 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#efe6d3"/>
-  <circle cx="256" cy="256" r="205" fill="#c9b386" stroke="#211d19" stroke-width="12"/>
-  <circle cx="256" cy="256" r="174" fill="#f6efe1" stroke="#9e3f2e" stroke-width="12"/>
-  <path d="M92 256h328" fill="none" stroke="#c9b386" stroke-width="8"/>
-  <text x="256" y="296" fill="#211d19" font-family="Georgia,serif" font-size="128" font-weight="700" text-anchor="middle">III</text>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#18102f"/>
+      <stop offset="1" stop-color="#25114c"/>
+    </linearGradient>
+    <linearGradient id="medallion" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#39205f"/>
+      <stop offset="1" stop-color="#211541"/>
+    </linearGradient>
+    <clipPath id="round">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="512" height="512" fill="url(#background)"/>
+    <circle cx="256" cy="256" r="205" fill="none" stroke="#382456" stroke-width="2"/>
+    <circle cx="256" cy="256" r="174" fill="none" stroke="#36e0d0" stroke-width="34"
+      stroke-dasharray="335 30 335 30 335 30" transform="rotate(-90 256 256)"/>
+    <circle cx="256" cy="256" r="143" fill="none" stroke="#ff4f91" stroke-width="13"
+      stroke-dasharray="285 14 285 14 285 14" transform="rotate(-30 256 256)"/>
+    <circle cx="256" cy="256" r="126" fill="url(#medallion)" stroke="#ffcf4a" stroke-width="5"/>
+    <path d="M179 192v128h22V192zm66 0v128h22V192zm66 0v128h22V192z"
+      fill="#fff3cf"/>
+    <circle cx="256" cy="81" r="7" fill="#ffcf4a"/>
+    <circle cx="407" cy="344" r="7" fill="#ffcf4a"/>
+    <circle cx="105" cy="344" r="7" fill="#ffcf4a"/>
+  </g>
 </svg>

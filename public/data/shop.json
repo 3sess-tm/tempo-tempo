@@ -5,7 +5,7 @@
       "id": "forum",
       "name": "Auf dem Forum",
       "description": "Sprechen, handeln und den Alltag gestalten. 5 Verben der a-Konjugation.",
-      "price": 35,
+      "price": 8,
       "verbs": [
         { "inf": "amāre", "pr": "amō", "pf": "amāvī", "dInf": "lieben", "dEr": "liebt", "dPt": "liebte", "dP2": "geliebt", "aux": "haben" },
         { "inf": "portāre", "pr": "portō", "pf": "portāvī", "dInf": "tragen", "dEr": "trägt", "dPt": "trug", "dP2": "getragen", "aux": "haben" },
@@ -18,7 +18,7 @@
       "id": "schola",
       "name": "In der Schule",
       "description": "Lernen, sehen und verstehen. 5 Verben der e-Konjugation.",
-      "price": 35,
+      "price": 8,
       "verbs": [
         { "inf": "docēre", "pr": "doceō", "pf": "docuī", "dInf": "lehren", "dEr": "lehrt", "dPt": "lehrte", "dP2": "gelehrt", "aux": "haben" },
         { "inf": "vidēre", "pr": "videō", "pf": "vīdī", "dInf": "sehen", "dEr": "sieht", "dPt": "sah", "dP2": "gesehen", "aux": "haben" },
@@ -31,7 +31,7 @@
       "id": "actiones",
       "name": "Texte & Taten",
       "description": "Lesen, schreiben und handeln. 5 Verben der konsonantischen Konjugation.",
-      "price": 35,
+      "price": 8,
       "verbs": [
         { "inf": "legere", "pr": "legō", "pf": "lēgī", "dInf": "lesen", "dEr": "liest", "dPt": "las", "dP2": "gelesen", "aux": "haben" },
         { "inf": "mittere", "pr": "mittō", "pf": "mīsī", "dInf": "schicken", "dEr": "schickt", "dPt": "schickte", "dP2": "geschickt", "aux": "haben" },
@@ -39,13 +39,58 @@
         { "inf": "agere", "pr": "agō", "pf": "ēgī", "dInf": "handeln", "dEr": "handelt", "dPt": "handelte", "dP2": "gehandelt", "aux": "haben" },
         { "inf": "dūcere", "pr": "dūcō", "pf": "dūxī", "dInf": "führen", "dEr": "führt", "dPt": "führte", "dP2": "geführt", "aux": "haben" }
       ]
+    },
+    {
+      "id": "relative-pronouns",
+      "name": "Relativpronomen",
+      "description": "Lerne qui, quae, quod in allen Kasus und Numeri.",
+      "price": 8,
+      "data": {
+        "cases": ["Nominativ", "Genitiv", "Dativ", "Akkusativ", "Ablativ", "Vokativ"],
+        "numbers": ["Singular", "Plural"],
+        "words": [
+          {
+            "label": "qui (m.)",
+            "forms": [
+              ["quī", "cuius", "cui", "quem", "quō", "quī"],
+              ["quī", "quōrum", "quibus", "quōs", "quibus", "quī"]
+            ],
+            "german": [
+              ["der", "dessen", "dem", "den", "durch den", "o der"],
+              ["die", "deren", "denen", "die", "durch die", "o die"]
+            ]
+          },
+          {
+            "label": "quae (f.)",
+            "forms": [
+              ["quae", "cuius", "cui", "quam", "quā", "quae"],
+              ["quae", "quārum", "quibus", "quās", "quibus", "quae"]
+            ],
+            "german": [
+              ["die", "deren", "der", "die", "durch die", "o die"],
+              ["die", "deren", "denen", "die", "durch die", "o die"]
+            ]
+          },
+          {
+            "label": "quod (n.)",
+            "forms": [
+              ["quod", "cuius", "cui", "quod", "quō", "quod"],
+              ["quae", "quōrum", "quibus", "quae", "quibus", "quae"]
+            ],
+            "german": [
+              ["das", "dessen", "dem", "das", "durch das", "o das"],
+              ["die", "deren", "denen", "die", "durch die", "o die"]
+            ]
+          }
+        ]
+      }
     }
   ],
   "skins": [
     {
       "id": "pergament",
-      "name": "Pergament",
-      "description": "Die klassische Optik.",
+      "name": "Prisma",
+      "description": "Kräftige Purpur-, Korall- und Goldtöne.",
       "price": 0,
       "palette": {
         "present": "#d9e4cc", "perfect": "#efd3c9", "presentInk": "#3d5a35", "perfectInk": "#7d3426",
@@ -56,9 +101,9 @@
     },
     {
       "id": "mosaik",
-      "name": "Mosaik",
-      "description": "Kühle Grüntöne und Keramikrot.",
-      "price": 12,
+      "name": "Cyan Pulse",
+      "description": "Leuchtendes Türkis mit elektrischem Violett.",
+      "price": 3,
       "palette": {
         "present": "#d4e4d8", "perfect": "#ead4d0", "presentInk": "#345846", "perfectInk": "#773c42",
         "paper": "#f4eddd", "rim": "#7c9a7d", "ringEven": "#e5e3c9", "ringOdd": "#d6e2d2",
@@ -68,9 +113,9 @@
     },
     {
       "id": "meeresglas",
-      "name": "Meeresglas",
-      "description": "Türkis, Salbei und warmes Gold.",
-      "price": 16,
+      "name": "Aqua Flux",
+      "description": "Sattes Cyan trifft auf sonniges Orange.",
+      "price": 3,
       "palette": {
         "present": "#d1e4e6", "perfect": "#f1dfc2", "presentInk": "#275963", "perfectInk": "#784338",
         "paper": "#f7f0e2", "rim": "#8ba9aa", "ringEven": "#d9e8e5", "ringOdd": "#c9dddc",
@@ -80,9 +125,9 @@
     },
     {
       "id": "bronze",
-      "name": "Bronze",
-      "description": "Gedämpfte Patina mit warmem Metallrand.",
-      "price": 20,
+      "name": "Solar Flare",
+      "description": "Glühendes Gold und leuchtendes Karminrot.",
+      "price": 4,
       "palette": {
         "present": "#dce2d2", "perfect": "#ecd5c5", "presentInk": "#475b39", "perfectInk": "#7d422d",
         "paper": "#f1e8d2", "rim": "#b18a52", "ringEven": "#e4d3ae", "ringOdd": "#d6c39b",
@@ -92,9 +137,9 @@
     },
     {
       "id": "mitternacht",
-      "name": "Mitternacht",
-      "description": "Tiefes Nachtblau mit warmem Messing.",
-      "price": 18,
+      "name": "Ultraviolet",
+      "description": "Tiefes Blauviolett mit heißem Magenta.",
+      "price": 4,
       "palette": {
         "present": "#d3dcec", "perfect": "#e8d5e0", "presentInk": "#243a5e", "perfectInk": "#6e2f4e",
         "paper": "#f0eedd", "rim": "#7a86a8", "ringEven": "#e2e4d6", "ringOdd": "#d4d8e2",
@@ -104,9 +149,9 @@
     },
     {
       "id": "rosengarten",
-      "name": "Rosengarten",
-      "description": "Zartes Rosa und dunkles Blattgrün.",
-      "price": 14,
+      "name": "Neon Blossom",
+      "description": "Knalliges Pink, Limette und tiefes Violett.",
+      "price": 3,
       "palette": {
         "present": "#e8d9d6", "perfect": "#f4d9c8", "presentInk": "#5a2e3d", "perfectInk": "#8a4a2d",
         "paper": "#f9f1e6", "rim": "#b98a8d", "ringEven": "#f2e2d2", "ringOdd": "#ecd3cd",
@@ -116,9 +161,9 @@
     },
     {
       "id": "zitronenfeld",
-      "name": "Zitronenfeld",
-      "description": "Warmgelb und sonniges Ocker.",
-      "price": 12,
+      "name": "Electric Lime",
+      "description": "Lime-Grün und strahlendes Gold.",
+      "price": 3,
       "palette": {
         "present": "#e9e4c0", "perfect": "#f0d9b8", "presentInk": "#5c5420", "perfectInk": "#7d4a1e",
         "paper": "#f8f3e2", "rim": "#c4a83e", "ringEven": "#f0e9c0", "ringOdd": "#e6dda4",
@@ -128,9 +173,9 @@
     },
     {
       "id": "lavendel",
-      "name": "Lavendel",
-      "description": "Kühles Violett mit silbrigem Rand.",
-      "price": 16,
+      "name": "Violet Shock",
+      "description": "Sattes Violett mit grellem Fuchsia.",
+      "price": 4,
       "palette": {
         "present": "#ddd8ec", "perfect": "#eed5d8", "presentInk": "#463a6b", "perfectInk": "#7d2f4d",
         "paper": "#f4f0e8", "rim": "#9a8ab8", "ringEven": "#e9e3e8", "ringOdd": "#dcd4e6",
@@ -140,9 +185,9 @@
     },
     {
       "id": "waldbeere",
-      "name": "Waldbeere",
-      "description": "Dunkle Beere und Moosgrün.",
-      "price": 20,
+      "name": "Toxic Grove",
+      "description": "Acid-Grün, dunkle Beere und leuchtendes Rosa.",
+      "price": 5,
       "palette": {
         "present": "#d8e0c8", "perfect": "#e5c8d0", "presentInk": "#2f4a1e", "perfectInk": "#6e2440",
         "paper": "#f2edda", "rim": "#6e7a4a", "ringEven": "#e8e6c2", "ringOdd": "#d8dcc0",
@@ -152,14 +197,27 @@
     },
     {
       "id": "schiefer",
-      "name": "Schiefer",
-      "description": "Kühles Grau-Blau mit Rostorange als Kontrast.",
-      "price": 22,
+      "name": "Cyberpunk",
+      "description": "Neonblau, Signalorange und dunkler Schiefer.",
+      "price": 5,
       "palette": {
         "present": "#d3d9de", "perfect": "#f0d2b8", "presentInk": "#2c3a44", "perfectInk": "#7d3c1e",
         "paper": "#efeee6", "rim": "#8a929a", "ringEven": "#e2e3da", "ringOdd": "#d2d5d6",
         "ringText": "#26313a", "ringSub": "#5a656e", "ringKonj": "#5a4a3a", "inner": "#c45a1e",
         "presentDisc": "#eef1f2", "perfectDisc": "#f8ecdf"
+      }
+    },
+    {
+      "id": "aureum",
+      "name": "Aureum",
+      "description": "Exklusives App-Design mit Gold, Cyan und Violett.",
+      "price": 0,
+      "gloriaPrice": 1,
+      "palette": {
+        "present": "#23d7cf", "perfect": "#ff477e", "presentInk": "#005d65", "perfectInk": "#8f164e",
+        "paper": "#f7e9ba", "rim": "#d99918", "ringEven": "#ffe36a", "ringOdd": "#29c7c2",
+        "ringText": "#281342", "ringSub": "#5c356f", "ringKonj": "#8a5a2b", "inner": "#5d22bd",
+        "presentDisc": "#eef2e5", "perfectDisc": "#f8ebe5"
       }
     }
   ]
