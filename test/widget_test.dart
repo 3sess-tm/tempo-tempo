@@ -12,6 +12,11 @@ import 'package:tempo_tempo/wheel_widget.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  late GameCatalog catalog;
+  setUpAll(() async {
+    catalog = await GameCatalog.load();
+  });
+
   testWidgets('mobile wheel controls, dragging, and city layout work', (
     tester,
   ) async {
@@ -105,8 +110,9 @@ void main() {
           complete: true,
         ),
         'trier': CityProgress(progress: 0, sites: {}, complete: false),
+        'verona': CityProgress(progress: 0, sites: {}, complete: false),
       },
-      unlockedCities: ['rome', 'trier'],
+      unlockedCities: ['rome', 'trier', 'verona'],
     );
     state.notifyListeners();
     await tester.pump();
@@ -156,7 +162,7 @@ void main() {
     await tester.ensureVisible(verona);
     await tester.tap(verona);
     await tester.pump();
-    expect(find.text('Augusta Treverorum'), findsWidgets);
+    expect(find.text('Verona Augusta'), findsWidgets);
     expect(
       find.byKey(const ValueKey('map-site-verona-arena')),
       findsOneWidget,
@@ -186,9 +192,7 @@ void main() {
       city: CityClient(),
     );
     addTearDown(state.dispose);
-    await tester.runAsync(() async {
-      state.catalog = await GameCatalog.load();
-    });
+    state.catalog = catalog;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -243,9 +247,7 @@ void main() {
       city: CityClient(),
     );
     addTearDown(state.dispose);
-    await tester.runAsync(() async {
-      state.catalog = await GameCatalog.load();
-    });
+    state.catalog = catalog;
     state.isNounMode = true;
 
     await tester.pumpWidget(
