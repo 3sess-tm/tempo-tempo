@@ -15,6 +15,8 @@ void main() {
   testWidgets('mobile wheel controls, dragging, and city layout work', (
     tester,
   ) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({
       'drehscheibe-intro-tempo, tempo – fit in Formen': '1',
     });
@@ -39,7 +41,7 @@ void main() {
     );
     await tester.ensureVisible(find.text('Bestimmen'));
     await tester.tap(find.text('Bestimmen'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Form bestimmen'), findsOneWidget);
 
     tester.view.physicalSize = const Size(320, 800);
@@ -48,7 +50,7 @@ void main() {
     final narrowLayoutError = tester.takeException();
     expect(narrowLayoutError, isNull);
 
-    final collapse = find.text('Scheibe einklappen');
+    final collapse = find.widgetWithText(TextButton, 'Scheibe einklappen');
     await tester.ensureVisible(collapse);
     await tester.tap(collapse);
     await tester.pumpAndSettle();
@@ -184,7 +186,9 @@ void main() {
       city: CityClient(),
     );
     addTearDown(state.dispose);
-    state.catalog = await GameCatalog.load();
+    await tester.runAsync(() async {
+      state.catalog = await GameCatalog.load();
+    });
 
     await tester.pumpWidget(
       MaterialApp(
@@ -239,7 +243,9 @@ void main() {
       city: CityClient(),
     );
     addTearDown(state.dispose);
-    state.catalog = await GameCatalog.load();
+    await tester.runAsync(() async {
+      state.catalog = await GameCatalog.load();
+    });
     state.isNounMode = true;
 
     await tester.pumpWidget(
