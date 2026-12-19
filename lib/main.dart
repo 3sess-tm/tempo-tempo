@@ -736,7 +736,8 @@ class _PracticeWheelPrompt extends StatelessWidget {
                 fontWeight: FontWeight.w800,
               ),
             ),
-          Text(detail, style: Theme.of(context).textTheme.bodySmall),
+          if (!identifying)
+            Text(detail, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );

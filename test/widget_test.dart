@@ -48,6 +48,20 @@ void main() {
     await tester.tap(find.text('Bestimmen'));
     await tester.pumpAndSettle();
     expect(find.text('Form bestimmen'), findsOneWidget);
+    final home = tester.widget<TempoHome>(find.byType(TempoHome));
+    final prompt = find.ancestor(
+      of: find.text('Bestimme diese Form'),
+      matching: find.byType(Container),
+    ).first;
+    final form = home.state.identificationForm!;
+    final detail = home.state.data.isDeclension
+        ? '${home.state.data.tenses[form.tense]} · '
+              '${home.state.data.persons[form.person]}'
+        : home.state.data.tenses[form.tense];
+    expect(
+      find.descendant(of: prompt, matching: find.text(detail)),
+      findsNothing,
+    );
 
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;

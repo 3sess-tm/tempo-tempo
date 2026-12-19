@@ -25,7 +25,7 @@ Richtige eingetippte Formen bringen 8 Asse mit Längenstrichen beziehungsweise 6
 
 ### Lernen und Bedienung
 
-Verbformen werden mit Längenstrichen angezeigt und nach Stamm, Bindevokal, Tempuszeichen, Endung und Perfektzeichen farblich hervorgehoben. Substantivübungen decken alle fünf Deklinationen mit Kasus und Numerus ab; das Relativpronomenrad übt *qui, quae, quod*. Die aktuelle Aufgabe steht über dem Rad. Nach einer richtigen Antwort beginnt nach kurzer Rückmeldung automatisch die nächste Übung. Die Bereiche sind über das Hamburger-Menü erreichbar; Browser-Zurück und -Vorwärts wechseln zwischen den zuletzt geöffneten Bereichen.
+Verbformen werden mit Längenstrichen angezeigt und nach Stamm, Bindevokal, Tempuszeichen, Endung und Perfektzeichen farblich hervorgehoben. Substantivübungen decken alle fünf Deklinationen mit Kasus und Numerus ab; das Relativpronomenrad übt *qui, quae, quod*. Beim Bestimmen einer lateinischen Form werden Tempus, Person und Kasus nicht vorab verraten. Die aktuelle Aufgabe steht über dem Rad. Nach einer richtigen Antwort beginnt nach kurzer Rückmeldung automatisch die nächste Übung. Die Bereiche sind über das Hamburger-Menü erreichbar; Browser-Zurück und -Vorwärts wechseln zwischen den zuletzt geöffneten Bereichen.
 
 ## Entwicklung und Betrieb
 
